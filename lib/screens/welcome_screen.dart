@@ -34,6 +34,15 @@ class WelcomeScreen extends StatelessWidget {
 
               const SizedBox(height: 24),
 
+              Image.asset(
+                'assets/images/green_circle.png',
+                width: 160,
+                height: 160,
+                fit: BoxFit.contain,
+              ),
+
+              const SizedBox(height: 24),
+
               Text(
                 'Знай, что у близких всё хорошо —\nдержи их в своём круге',
                 textAlign: TextAlign.center,
