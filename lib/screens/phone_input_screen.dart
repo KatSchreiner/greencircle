@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:mask_text_input_formatter/mask_text_input_formatter.dart';
+
 import '../screens/code_input_screen.dart';
+import '../services/resend_timer_service.dart';
 import '../theme/app_colors.dart';
 
 class PhoneInputScreen extends StatefulWidget {
@@ -29,7 +31,8 @@ class _PhoneInputScreenState extends State<PhoneInputScreen> {
       const TextEditingValue(),
       TextEditingValue(text: initialText),
     );
-    controller.selection = const TextSelection.collapsed(offset: initialText.length);
+    controller.selection =
+    const TextSelection.collapsed(offset: initialText.length);
 
     controller.addListener(_onPhoneChanged);
   }
@@ -109,39 +112,67 @@ class _PhoneInputScreenState extends State<PhoneInputScreen> {
                     borderSide: const BorderSide(color: AppColors.mint, width: 2),
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  contentPadding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
+                  contentPadding:
+                  const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
                 ),
               ),
 
               const SizedBox(height: 24),
 
-              FilledButton(
-                style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.primaryText,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                ),
-                onPressed: isPhoneComplete
-                    ? () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => CodeInputScreen(
-                        phoneNumber: maskFormatter.getMaskedText(),
-                      ),
-                    ),
-                  );
-                }
-                    : null,
+              ValueListenableBuilder<int>(
+                valueListenable: ResendTimerService.instance.secondsLeft,
+                builder: (context, secondsLeft, _) {
+                  final canResend = secondsLeft <= 0;
 
-                child: const Text(
-                  'Получить код',
-                  style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w500),
-                ),
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AppColors.primaryText,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                        ),
+                        onPressed: isPhoneComplete && canResend
+                            ? () {
+                          // Здесь будет реальный запрос к API
+                          ResendTimerService.instance.start();
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => CodeInputScreen(
+                                phoneNumber: maskFormatter.getMaskedText(),
+                              ),
+                            ),
+                          );
+                        }
+                            : null,
+                        child: const Text(
+                          'Получить код',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+
+                      if (!canResend)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 16),
+                          child: Text(
+                            'Отправить повторно через $secondsLeft сек',
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              color: AppColors.darkGray,
+                            ),
+                          ),
+                        ),
+                    ],
+                  );
+                },
               ),
 
               const Spacer(),
@@ -158,16 +189,14 @@ class _PhoneInputScreenState extends State<PhoneInputScreen> {
                     ),
                   );
                 },
-                child: Text(
+                child: const Text(
                   'Войти по коду семьи',
                   style: TextStyle(
                     color: AppColors.mint,
                     fontSize: 14,
-                    decoration: TextDecoration.none,
                   ),
                 ),
               ),
-
             ],
           ),
         ),
