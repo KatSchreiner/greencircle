@@ -1,8 +1,41 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:mask_text_input_formatter/mask_text_input_formatter.dart';
 import '../theme/app_colors.dart';
 
-class PhoneInputScreen extends StatelessWidget {
+class PhoneInputScreen extends StatefulWidget {
   const PhoneInputScreen({super.key});
+
+  @override
+  State<PhoneInputScreen> createState() => _PhoneInputScreenState();
+}
+
+class _PhoneInputScreenState extends State<PhoneInputScreen> {
+  final controller = TextEditingController();
+
+  final maskFormatter = MaskTextInputFormatter(
+    mask: '+7 (###) ###-##-##',
+    filter: {"#": RegExp(r'[0-9]')},
+    type: MaskAutoCompletionType.lazy,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    controller.addListener(_onPhoneChanged);
+  }
+
+  void _onPhoneChanged() {
+    setState(() {});
+  }
+
+  @override
+  void dispose() {
+    controller.removeListener(_onPhoneChanged);
+    controller.dispose();
+    super.dispose();
+  }
+
+  bool get isPhoneComplete => maskFormatter.getUnmaskedText().length == 10;
 
   @override
   Widget build(BuildContext context) {
@@ -24,8 +57,6 @@ class PhoneInputScreen extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.start,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const SizedBox(height: 24),
-
               const Text(
                 'Добавьте номер телефона',
                 textAlign: TextAlign.center,
@@ -50,6 +81,10 @@ class PhoneInputScreen extends StatelessWidget {
               const SizedBox(height: 32),
 
               TextField(
+                controller: controller,
+                inputFormatters: [maskFormatter],
+                keyboardType: TextInputType.phone,
+                textInputAction: TextInputAction.done,
                 decoration: InputDecoration(
                   labelText: 'Номер телефона',
                   hintText: '+7 (___) ___-__-__',
@@ -62,8 +97,6 @@ class PhoneInputScreen extends StatelessWidget {
                   ),
                   contentPadding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
                 ),
-                keyboardType: TextInputType.phone,
-                textInputAction: TextInputAction.done,
               ),
 
               const SizedBox(height: 24),
@@ -76,19 +109,19 @@ class PhoneInputScreen extends StatelessWidget {
                   ),
                   padding: const EdgeInsets.symmetric(vertical: 16),
                 ),
-                onPressed: () {
+                onPressed: isPhoneComplete
+                    ? () {
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(
-                      content: Text('Код отправлен на номер'),
-                    ),
+                        content: Text('Код отправлен на номер')),
                   );
-                },
+                }
+                    : null,
                 child: const Text(
                   'Получить код',
                   style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w500,
-                  ),
+                      fontSize: 16,
+                      fontWeight: FontWeight.w500),
                 ),
               ),
 
