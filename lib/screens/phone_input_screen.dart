@@ -14,7 +14,7 @@ class PhoneInputScreen extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.start,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Spacer(flex: 1),
+              const SizedBox(height: 24),
 
               const Text(
                 'Добавьте номер телефона',
@@ -80,7 +80,32 @@ class PhoneInputScreen extends StatelessWidget {
                     fontWeight: FontWeight.w500,
                   ),
                 ),
-              )
+              ),
+
+              const Spacer(),
+
+              TextButton(
+                style: TextButton.styleFrom(
+                  padding: EdgeInsets.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                onPressed: () {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Переход на экран ввода кода'),
+                    ),
+                  );
+                },
+                child: Text(
+                  'Войти по коду семьи',
+                  style: TextStyle(
+                    color: AppColors.mint,
+                    fontSize: 14,
+                    decoration: TextDecoration.none,
+                  ),
+                ),
+              ),
+
             ],
           ),
         ),
