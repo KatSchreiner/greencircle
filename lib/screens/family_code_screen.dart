@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:mask_text_input_formatter/mask_text_input_formatter.dart';
 
 import '../theme/app_colors.dart';
 
@@ -13,10 +14,27 @@ class FamilyCodeScreen extends StatefulWidget {
 class _FamilyCodeScreenState extends State<FamilyCodeScreen> {
   final _codeController = TextEditingController();
 
+  final _codeFormatter = MaskTextInputFormatter(
+    mask: '####-####',
+    filter: {"#": RegExp(r'[0-9]')},
+    type: MaskAutoCompletionType.lazy,
+  );
+
+  bool get _isCodeComplete =>
+      _codeFormatter.getUnmaskedText().length == 8;
+
   @override
   void dispose() {
     _codeController.dispose();
     super.dispose();
+  }
+
+  void _joinFamily() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Вход по коду ${_codeFormatter.getMaskedText()}'),
+      ),
+    );
   }
 
   @override
@@ -60,6 +78,31 @@ class _FamilyCodeScreenState extends State<FamilyCodeScreen> {
               ),
 
               const SizedBox(height: 32),
+
+              TextField(
+                controller: _codeController,
+                inputFormatters: [_codeFormatter],
+                keyboardType: TextInputType.number,
+                textInputAction: TextInputAction.done,
+                autofocus: true,
+                decoration: InputDecoration(
+                  labelText: 'Код семьи',
+                  hintText: 'XXXX-XXXX',
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderSide:
+                    const BorderSide(color: AppColors.mint, width: 2),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  contentPadding:
+                  const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
+                ),
+              ),
+
+              const SizedBox(height: 24),
+
 
             ],
           ),
