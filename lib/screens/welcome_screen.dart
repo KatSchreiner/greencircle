@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../theme/app_colors.dart';
 import 'phone_input_screen.dart';
 
 class WelcomeScreen extends StatelessWidget {
@@ -19,7 +20,7 @@ class WelcomeScreen extends StatelessWidget {
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 22,
-                  color: Colors.black87,
+                  color: AppColors.primaryText,
                 ),
               ),
               const SizedBox(height: 4),
@@ -29,7 +30,7 @@ class WelcomeScreen extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 36,
                   fontWeight: FontWeight.bold,
-                  color: Color(0xFF5EEAD4),
+                  color: AppColors.mint,
                 ),
               ),
 
@@ -50,7 +51,7 @@ class WelcomeScreen extends StatelessWidget {
                 style: const TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.w400,
-                  color: Color(0xFF555555),
+                  color: AppColors.darkGray,
                   height: 1.4,
                 ),
               ),
@@ -62,7 +63,7 @@ class WelcomeScreen extends StatelessWidget {
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 16,
-                  color: Colors.grey,
+                  color: AppColors.darkGray,
                 ),
               ),
 
@@ -70,11 +71,11 @@ class WelcomeScreen extends StatelessWidget {
 
               FilledButton(
                 style: FilledButton.styleFrom(
-                  backgroundColor: Color(0xFF1A2D3D), // твой цвет
+                  backgroundColor: AppColors.primaryText,
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12), // аккуратный радиус
+                    borderRadius: BorderRadius.circular(12),
                   ),
-                  padding: const EdgeInsets.symmetric(vertical: 16), // чуть больше воздуха внутри
+                  padding: const EdgeInsets.symmetric(vertical: 16),
                 ),
                 onPressed: () {
                   Navigator.push(

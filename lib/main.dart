@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'theme/app_colors.dart';
 import 'screens/welcome_screen.dart';
 
 void main() {
@@ -12,7 +13,20 @@ class GreenCircleApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'GreenCircle',
-      theme: ThemeData(colorSchemeSeed: Colors.green, useMaterial3: true),
+      theme: ThemeData(
+        useMaterial3: true,
+        scaffoldBackgroundColor: AppColors.background,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: AppColors.mint,
+        ).copyWith(
+          primary: AppColors.primaryText,
+          error: AppColors.danger,
+        ),
+        textTheme: const TextTheme().apply(
+          bodyColor: AppColors.primaryText,
+          displayColor: AppColors.primaryText,
+        ),
+      ),
       home: const WelcomeScreen(),
     );
   }

@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../theme/app_colors.dart';
 
 class PhoneInputScreen extends StatelessWidget {
   const PhoneInputScreen({super.key});
@@ -21,7 +22,7 @@ class PhoneInputScreen extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 22,
                   fontWeight: FontWeight.w600,
-                  color: Colors.black87,
+                  color: AppColors.primaryText,
                 ),
               ),
 
@@ -32,7 +33,7 @@ class PhoneInputScreen extends StatelessWidget {
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 13,
-                  color: Color(0xFF555555),
+                  color: AppColors.darkGray,
                 ),
               ),
 
@@ -46,7 +47,7 @@ class PhoneInputScreen extends StatelessWidget {
                     borderRadius: BorderRadius.circular(12),
                   ),
                   focusedBorder: OutlineInputBorder(
-                    borderSide: const BorderSide(color: Color(0xFF5EEAD4), width: 2),
+                    borderSide: const BorderSide(color: AppColors.mint, width: 2),
                     borderRadius: BorderRadius.circular(12),
                   ),
                   contentPadding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
