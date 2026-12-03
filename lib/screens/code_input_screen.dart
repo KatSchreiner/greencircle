@@ -18,6 +18,8 @@ class CodeInputScreen extends StatefulWidget {
 class _CodeInputScreenState extends State<CodeInputScreen> {
   final _codeController = TextEditingController();
 
+  bool get _isCodeComplete => _codeController.text.length == 6;
+
   @override
   void dispose() {
     _codeController.dispose();
@@ -131,6 +133,33 @@ class _CodeInputScreenState extends State<CodeInputScreen> {
               ),
             ],
           ),
+
+              const SizedBox(height: 24),
+
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: _isCodeComplete ? AppColors.primaryText : AppColors.lightGray,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                ),
+                onPressed: _isCodeComplete
+                    ? () {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Код отправлен!')),
+                  );
+                }
+                    : null,
+                child: Text(
+                  'Войти',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+
             ],
           ),
         ),
