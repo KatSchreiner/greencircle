@@ -21,10 +21,23 @@ class _PhoneInputScreenState extends State<PhoneInputScreen> {
   @override
   void initState() {
     super.initState();
+
+    const initialText = '+7 (';
+    controller.text = initialText;
+    maskFormatter.formatEditUpdate(
+      const TextEditingValue(),
+      TextEditingValue(text: initialText),
+    );
+    controller.selection = const TextSelection.collapsed(offset: initialText.length);
+
     controller.addListener(_onPhoneChanged);
   }
 
   void _onPhoneChanged() {
+    if (!controller.text.startsWith('+7 (')) {
+      controller.text = '+7 (';
+      controller.selection = const TextSelection.collapsed(offset: 4);
+    }
     setState(() {});
   }
 
