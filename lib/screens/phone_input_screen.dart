@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:mask_text_input_formatter/mask_text_input_formatter.dart';
+import '../screens/code_input_screen.dart';
 import '../theme/app_colors.dart';
 
 class PhoneInputScreen extends StatefulWidget {
@@ -124,12 +125,17 @@ class _PhoneInputScreenState extends State<PhoneInputScreen> {
                 ),
                 onPressed: isPhoneComplete
                     ? () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                        content: Text('Код отправлен на номер')),
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => CodeInputScreen(
+                        phoneNumber: maskFormatter.getMaskedText(),
+                      ),
+                    ),
                   );
                 }
                     : null,
+
                 child: const Text(
                   'Получить код',
                   style: TextStyle(
