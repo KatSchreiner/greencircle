@@ -54,6 +54,41 @@ class WelcomeScreen extends StatelessWidget {
                 ),
               ),
 
+              const SizedBox(height: 150),
+
+              const Text(
+                'Давайте создадим аккаунт —\nэто займёт минуту',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 16,
+                  color: Colors.grey,
+                ),
+              ),
+
+              const SizedBox(height: 16),
+
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: Color(0xFF1A2D3D), // твой цвет
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12), // аккуратный радиус
+                  ),
+                  padding: const EdgeInsets.symmetric(vertical: 16), // чуть больше воздуха внутри
+                ),
+                onPressed: () {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Переход к вводу номера телефона')),
+                  );
+                },
+                child: const Text(
+                  'Создать аккаунт',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+
             ],
           ),
         ),
