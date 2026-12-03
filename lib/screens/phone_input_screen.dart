@@ -3,6 +3,7 @@ import 'package:mask_text_input_formatter/mask_text_input_formatter.dart';
 
 import '../screens/code_input_screen.dart';
 import '../services/resend_timer_service.dart';
+import '../screens/family_code_screen.dart';
 import '../theme/app_colors.dart';
 
 class PhoneInputScreen extends StatefulWidget {
@@ -137,7 +138,6 @@ class _PhoneInputScreenState extends State<PhoneInputScreen> {
                         ),
                         onPressed: isPhoneComplete && canResend
                             ? () {
-                          // Здесь будет реальный запрос к API
                           ResendTimerService.instance.start();
                           Navigator.push(
                             context,
@@ -183,10 +183,9 @@ class _PhoneInputScreenState extends State<PhoneInputScreen> {
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
                 onPressed: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Переход на экран ввода кода'),
-                    ),
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const FamilyCodeScreen()),
                   );
                 },
                 child: const Text(
