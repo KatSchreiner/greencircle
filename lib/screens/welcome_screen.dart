@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'phone_input_screen.dart';
 
 class WelcomeScreen extends StatelessWidget {
   const WelcomeScreen({super.key});
@@ -76,8 +77,9 @@ class WelcomeScreen extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(vertical: 16), // чуть больше воздуха внутри
                 ),
                 onPressed: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Переход к вводу номера телефона')),
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const PhoneInputScreen()),
                   );
                 },
                 child: const Text(
