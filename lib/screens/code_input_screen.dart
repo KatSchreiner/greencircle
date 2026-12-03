@@ -1,5 +1,5 @@
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 
 import '../theme/app_colors.dart';
 
@@ -22,6 +22,39 @@ class _CodeInputScreenState extends State<CodeInputScreen> {
   void dispose() {
     _codeController.dispose();
     super.dispose();
+  }
+
+  Widget _buildCodeCells(String code) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+      children: List.generate(6, (index) {
+        final filled = index < code.length;
+        final isNext = index == code.length;
+
+        return Container(
+          width: 46,
+          height: 56,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: filled || isNext
+                  ? AppColors.mint
+                  : AppColors.lightGray,
+              width: 2,
+            ),
+          ),
+          alignment: Alignment.center,
+          child: Text(
+            filled ? code[index] : '',
+            style: const TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.w600,
+              color: AppColors.primaryText,
+            ),
+          ),
+        );
+      }),
+    );
   }
 
   @override
@@ -66,33 +99,36 @@ class _CodeInputScreenState extends State<CodeInputScreen> {
 
               const SizedBox(height: 40),
 
-              TextField(
-                controller: _codeController,
-                autofocus: true,
-                keyboardType: TextInputType.number,
-                maxLength: 6,
-                textAlign: TextAlign.center,
-                inputFormatters: [
-                  FilteringTextInputFormatter.digitsOnly,
-                ],
-                style: const TextStyle(
-                  fontSize: 22,
-                  letterSpacing: 8, // раздвигает цифры, чтобы читались как код
-                ),
-                decoration: InputDecoration(
-                  labelText: 'Код из SMS',
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
+          Stack(
+            alignment: Alignment.center,
+            children: [
+              _buildCodeCells(_codeController.text),
+
+              Positioned.fill(
+                child: TextField(
+                  controller: _codeController,
+                  autofocus: true,
+                  keyboardType: TextInputType.number,
+                  maxLength: 6,
+                  textAlign: TextAlign.center,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.digitsOnly,
+                  ],
+                  cursorColor: AppColors.mint,
+                  style: const TextStyle(
+                    color: Colors.transparent,
+                    fontSize: 22,
                   ),
-                  focusedBorder: OutlineInputBorder(
-                    borderSide: const BorderSide(color: AppColors.mint, width: 2),
-                    borderRadius: BorderRadius.circular(12),
+                  decoration: const InputDecoration(
+                    border: InputBorder.none,
+                    counterText: '',
+                    contentPadding: EdgeInsets.zero,
                   ),
-                  contentPadding:
-                  const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
+                  onChanged: (_) => setState(() {}),
                 ),
-                onChanged: (_) => setState(() {}),
               ),
+            ],
+          ),
             ],
           ),
         ),
