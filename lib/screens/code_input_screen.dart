@@ -108,13 +108,15 @@ class _CodeInputScreenState extends State<CodeInputScreen> {
                 child: TextField(
                   controller: _codeController,
                   autofocus: true,
+                  showCursor: false,
+                  enableInteractiveSelection: false,
                   keyboardType: TextInputType.number,
                   maxLength: 6,
+                  autofillHints: const [AutofillHints.oneTimeCode],
                   textAlign: TextAlign.center,
                   inputFormatters: [
                     FilteringTextInputFormatter.digitsOnly,
                   ],
-                  cursorColor: AppColors.mint,
                   style: const TextStyle(
                     color: Colors.transparent,
                     fontSize: 22,
