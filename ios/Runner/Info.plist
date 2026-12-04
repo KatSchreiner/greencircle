@@ -66,5 +66,9 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+
+	<key>NSLocationWhenInUseUsageDescription</key>
+    <string>Приложение показывает вашим близким ваше местоположение на карте круга</string>
+
 </dict>
 </plist>
