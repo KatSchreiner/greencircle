@@ -103,6 +103,28 @@ class _FamilyCodeScreenState extends State<FamilyCodeScreen> {
 
               const SizedBox(height: 24),
 
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: _isCodeComplete
+                      ? AppColors.primaryText
+                      : AppColors.lightGray,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                ),
+                onPressed: _isCodeComplete ? _joinFamily : null,
+                child: Text(
+                  'Войти',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w500,
+                    color: _isCodeComplete ? Colors.white : Colors.grey.shade500,
+                  ),
+                ),
+              ),
+
+              const Spacer(),
 
             ],
           ),
