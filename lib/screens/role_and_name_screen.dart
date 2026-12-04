@@ -13,11 +13,21 @@ class RoleAndNameScreen extends StatefulWidget {
 
 class _RoleAndNameScreenState extends State<RoleAndNameScreen> {
   UserRole? _selectedRole;
+  final _nameController = TextEditingController();
 
+  bool get _canContinue =>
+      _selectedRole != null && _nameController.text.trim().isNotEmpty;
+  
   void _onRoleSelected(UserRole role) {
     setState(() {
       _selectedRole = role;
     });
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    super.dispose();
   }
 
   @override
@@ -68,6 +78,28 @@ class _RoleAndNameScreenState extends State<RoleAndNameScreen> {
                   const SizedBox(width: 16),
                   Expanded(child: _buildRoleTile(UserRole.adult)),
                 ],
+              ),
+
+              const SizedBox(height: 24),
+
+              TextField(
+                controller: _nameController,
+                onChanged: (_) => setState(() {}),
+                textCapitalization: TextCapitalization.words,
+                decoration: InputDecoration(
+                  labelText: 'Как тебя зовут?',
+                  hintText: 'Например, Миша или Анна',
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderSide:
+                    const BorderSide(color: AppColors.mint, width: 2),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  contentPadding:
+                  const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
+                ),
               ),
             ],
           ),
