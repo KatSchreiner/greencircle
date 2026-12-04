@@ -86,6 +86,7 @@ class _RoleAndNameScreenState extends State<RoleAndNameScreen> {
                 controller: _nameController,
                 onChanged: (_) => setState(() {}),
                 textCapitalization: TextCapitalization.words,
+                keyboardType: TextInputType.name,
                 decoration: InputDecoration(
                   labelText: 'Как тебя зовут?',
                   hintText: 'Например, Миша или Анна',
