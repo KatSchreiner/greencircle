@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:mask_text_input_formatter/mask_text_input_formatter.dart';
 
 import '../theme/app_colors.dart';
 
@@ -14,14 +13,7 @@ class FamilyCodeScreen extends StatefulWidget {
 class _FamilyCodeScreenState extends State<FamilyCodeScreen> {
   final _codeController = TextEditingController();
 
-  final _codeFormatter = MaskTextInputFormatter(
-    mask: '####-####',
-    filter: {"#": RegExp(r'[0-9]')},
-    type: MaskAutoCompletionType.lazy,
-  );
-
-  bool get _isCodeComplete =>
-      _codeFormatter.getUnmaskedText().length == 8;
+  bool get _isCodeComplete => _codeController.text.length == 8;
 
   @override
   void dispose() {
@@ -30,10 +22,50 @@ class _FamilyCodeScreenState extends State<FamilyCodeScreen> {
   }
 
   void _joinFamily() {
+    // Пока заглушка — здесь будет запрос к API
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('Вход по коду ${_codeFormatter.getMaskedText()}'),
+        content: Text('Вход по коду ${_codeController.text}'),
       ),
+    );
+  }
+
+  Widget _buildCodeCells(String code) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+      children: List.generate(8, (index) {
+        final filled = index < code.length;
+        final isNext = index == code.length;
+
+        final cell = Container(
+          width: 36,
+          height: 52,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: filled || isNext ? AppColors.mint : AppColors.lightGray,
+              width: 2,
+            ),
+          ),
+          alignment: Alignment.center,
+          child: Text(
+            filled ? code[index] : '',
+            style: const TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.w600,
+              color: AppColors.primaryText,
+            ),
+          ),
+        );
+
+        if (index == 3) {
+          return Row(
+            children: [cell, const SizedBox(width: 12)],
+          );
+        }
+
+        return cell;
+      }),
     );
   }
 
@@ -52,7 +84,7 @@ class _FamilyCodeScreenState extends State<FamilyCodeScreen> {
 
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 32),
+          padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -77,28 +109,38 @@ class _FamilyCodeScreenState extends State<FamilyCodeScreen> {
                 ),
               ),
 
-              const SizedBox(height: 32),
+              const SizedBox(height: 40),
 
-              TextField(
-                controller: _codeController,
-                inputFormatters: [_codeFormatter],
-                keyboardType: TextInputType.number,
-                textInputAction: TextInputAction.done,
-                autofocus: true,
-                decoration: InputDecoration(
-                  labelText: 'Код семьи',
-                  hintText: 'XXXX-XXXX',
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
+              Stack(
+                alignment: Alignment.center,
+                children: [
+                  _buildCodeCells(_codeController.text),
+
+                  Positioned.fill(
+                    child: TextField(
+                      controller: _codeController,
+                      autofocus: true,
+                      showCursor: false,
+                      enableInteractiveSelection: false,
+                      keyboardType: TextInputType.number,
+                      maxLength: 8,
+                      textAlign: TextAlign.center,
+                      inputFormatters: [
+                        FilteringTextInputFormatter.digitsOnly,
+                      ],
+                      style: const TextStyle(
+                        color: Colors.transparent,
+                        fontSize: 22,
+                      ),
+                      decoration: const InputDecoration(
+                        border: InputBorder.none,
+                        counterText: '',
+                        contentPadding: EdgeInsets.zero,
+                      ),
+                      onChanged: (_) => setState(() {}),
+                    ),
                   ),
-                  focusedBorder: OutlineInputBorder(
-                    borderSide:
-                    const BorderSide(color: AppColors.mint, width: 2),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  contentPadding:
-                  const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
-                ),
+                ],
               ),
 
               const SizedBox(height: 24),
@@ -135,6 +177,8 @@ class _FamilyCodeScreenState extends State<FamilyCodeScreen> {
                   height: 1.4,
                 ),
               ),
+
+              const SizedBox(height: 16),
             ],
           ),
         ),
