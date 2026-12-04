@@ -101,6 +101,40 @@ class _RoleAndNameScreenState extends State<RoleAndNameScreen> {
                   const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
                 ),
               ),
+
+              const Spacer(),
+
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor:
+                  _canContinue ? AppColors.primaryText : AppColors.lightGray,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                ),
+                onPressed: _canContinue
+                    ? () {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        'Роль: ${_selectedRole == UserRole.child ? 'ребёнок' : 'взрослый'}, '
+                            'имя: ${_nameController.text.trim()}',
+                      ),
+                    ),
+                  );
+                }
+                    : null,
+                child: Text(
+                  'Продолжить',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w500,
+                    color: _canContinue ? Colors.white : Colors.grey.shade500,
+                  ),
+                ),
+              ),
+
             ],
           ),
         ),
