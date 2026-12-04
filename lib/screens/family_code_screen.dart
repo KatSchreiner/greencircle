@@ -126,6 +126,15 @@ class _FamilyCodeScreenState extends State<FamilyCodeScreen> {
 
               const Spacer(),
 
+              const Text(
+                'Код можно получить у того,\nкто уже создал круг семьи',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 13,
+                  color: AppColors.darkGray,
+                  height: 1.4,
+                ),
+              ),
             ],
           ),
         ),
