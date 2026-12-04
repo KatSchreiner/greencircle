@@ -197,6 +197,7 @@ class _PhoneInputScreenState extends State<PhoneInputScreen> {
                 ),
               ),
 
+              const SizedBox(height: 16),
             ],
           ),
         ),

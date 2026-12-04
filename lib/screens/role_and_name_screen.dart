@@ -136,6 +136,7 @@ class _RoleAndNameScreenState extends State<RoleAndNameScreen> {
                 ),
               ),
 
+              const SizedBox(height: 16),
             ],
           ),
         ),
