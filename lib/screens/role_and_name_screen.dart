@@ -1,5 +1,5 @@
 import 'package:material_ui/material_ui.dart';
-
+import 'permissions_screen.dart';
 import '../theme/app_colors.dart';
 
 enum UserRole { child, adult }
@@ -17,7 +17,14 @@ class _RoleAndNameScreenState extends State<RoleAndNameScreen> {
 
   bool get _canContinue =>
       _selectedRole != null && _nameController.text.trim().isNotEmpty;
-  
+
+  void _onContinue() {
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(builder: (_) => const PermissionsScreen()),
+    );
+  }
+
   void _onRoleSelected(UserRole role) {
     setState(() {
       _selectedRole = role;
@@ -114,18 +121,8 @@ class _RoleAndNameScreenState extends State<RoleAndNameScreen> {
                   ),
                   padding: const EdgeInsets.symmetric(vertical: 16),
                 ),
-                onPressed: _canContinue
-                    ? () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        'Роль: ${_selectedRole == UserRole.child ? 'ребёнок' : 'взрослый'}, '
-                            'имя: ${_nameController.text.trim()}',
-                      ),
-                    ),
-                  );
-                }
-                    : null,
+                onPressed: _canContinue ? _onContinue : null,
+
                 child: Text(
                   'Продолжить',
                   style: TextStyle(
