@@ -12,6 +12,14 @@ class RoleAndNameScreen extends StatefulWidget {
 }
 
 class _RoleAndNameScreenState extends State<RoleAndNameScreen> {
+  UserRole? _selectedRole;
+
+  void _onRoleSelected(UserRole role) {
+    setState(() {
+      _selectedRole = role;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -51,10 +59,60 @@ class _RoleAndNameScreenState extends State<RoleAndNameScreen> {
                   color: AppColors.darkGray,
                 ),
               ),
+
+              const SizedBox(height: 32),
+
+              Row(
+                children: [
+                  Expanded(child: _buildRoleTile(UserRole.child)),
+                  const SizedBox(width: 16),
+                  Expanded(child: _buildRoleTile(UserRole.adult)),
+                ],
+              ),
             ],
           ),
         ),
       ),
     );
   }
+
+  Widget _buildRoleTile(UserRole role) {
+    final isSelected = _selectedRole == role;
+
+    return GestureDetector(
+      onTap: () => _onRoleSelected(role),
+      child: Container(
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: isSelected ? AppColors.mint : AppColors.lightGray,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: isSelected ? AppColors.mint : Colors.transparent,
+            width: 2,
+          ),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              role == UserRole.child ? Icons.child_care : Icons.person,
+              size: 36,
+              color: isSelected ? Colors.white : AppColors.primaryText,
+            ),
+            const SizedBox(height: 12),
+            Text(
+              role == UserRole.child ? 'Ребёнок' : 'Взрослый',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+                color: isSelected ? Colors.white : AppColors.primaryText,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
 }
+
