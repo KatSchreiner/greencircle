@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
+import 'role_and_name_screen.dart';
 import '../theme/app_colors.dart';
 
 class FamilyCodeScreen extends StatefulWidget {
@@ -23,10 +24,9 @@ class _FamilyCodeScreenState extends State<FamilyCodeScreen> {
 
   void _joinFamily() {
     // Пока заглушка — здесь будет запрос к API
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Вход по коду ${_codeController.text}'),
-      ),
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(builder: (_) => const RoleAndNameScreen()),
     );
   }
 

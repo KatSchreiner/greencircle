@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
+import 'role_and_name_screen.dart';
 import '../services/resend_timer_service.dart';
 import '../theme/app_colors.dart';
 
@@ -154,11 +155,13 @@ class _CodeInputScreenState extends State<CodeInputScreen> {
                 ),
                 onPressed: _isCodeComplete
                     ? () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Код отправлен!')),
+                  Navigator.pushReplacement(
+                    context,
+                    MaterialPageRoute(builder: (_) => const RoleAndNameScreen()),
                   );
                 }
                     : null,
+
                 child: Text(
                   'Войти',
                   style: TextStyle(
