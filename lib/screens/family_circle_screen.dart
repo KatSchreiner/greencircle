@@ -55,7 +55,8 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
 
   void _flyTo(LatLng target) {
     final start = _mapController.camera.center;
-    final zoom = _mapController.camera.zoom;
+    final startZoom = _mapController.camera.zoom;
+    const targetZoom = 16.0;
 
     _flyController?.dispose();
     final controller = AnimationController(
@@ -71,11 +72,12 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
           start.latitude + (target.latitude - start.latitude) * t,
           start.longitude + (target.longitude - start.longitude) * t,
         ),
-        zoom,
+        startZoom + (targetZoom - startZoom) * t,
       );
     });
     controller.forward();
   }
+
 
   @override
   void dispose() {
