@@ -15,14 +15,19 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen> {
   static const _spbCenter = LatLng(59.9343, 30.3351);
 
   final List<_Member> _members = const [
-    _Member(name: 'Ты', initials: 'Я', isChild: false, point: null),
-    _Member(name: 'Мама', initials: 'М', isChild: false, point: LatLng(59.9343, 30.3351)),
-    _Member(name: 'Папа', initials: 'П', isChild: false, point: LatLng(59.9390, 30.3158)),
-    _Member(name: 'Саша', initials: 'С', isChild: true, point: LatLng(59.9410, 30.3300)),
+    _Member(name: 'Ты', initials: 'Я', isChild: false, battery: null, point: null),
+    _Member(name: 'Мама', initials: 'М', isChild: false, battery: 68, point: LatLng(59.9343, 30.3351)),
+    _Member(name: 'Папа', initials: 'П', isChild: false, battery: 23, point: LatLng(59.9390, 30.3158)),
+    _Member(name: 'Саша', initials: 'С', isChild: true, battery: 41, point: LatLng(59.9410, 30.3300)),
   ];
 
-
   int? _selectedMemberIndex;
+
+  _Member? get _selectedMember =>
+      _selectedMemberIndex == null ? null : _members[_selectedMemberIndex!];
+
+  bool get _hasRemoteMemberSelected =>
+      _selectedMember != null && _selectedMemberIndex != 0;
 
   bool get _canListenAround =>
       _selectedMemberIndex != null &&
@@ -67,7 +72,6 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen> {
       ),
     );
   }
-
 
   List<Marker> get _memberMarkers {
     return [
@@ -144,6 +148,7 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen> {
               child: SafeArea(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     for (final (index, member) in _members.indexed)
                       Padding(
@@ -187,6 +192,24 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen> {
                           onTap: () => _showStub('SOS'),
                         ),
                       ),
+                      if (_hasRemoteMemberSelected)
+                        Expanded(
+                          child: _buildActionButton(
+                            icon: Icons.message_outlined,
+                            label: 'Написать',
+                            onTap: () => _showStub('Написать ${_selectedMember!.name}'),
+                          ),
+                        ),
+                      if (_hasRemoteMemberSelected)
+                        Expanded(
+                          child: _buildActionButton(
+                            icon: Icons.battery_5_bar_rounded,
+                            label: 'Заряд',
+                            onTap: () => _showStub(
+                              'Заряд ${_selectedMember!.name}: ${_selectedMember!.battery}%',
+                            ),
+                          ),
+                        ),
                       if (_canListenAround)
                         Expanded(
                           child: _buildActionButton(
@@ -201,7 +224,6 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen> {
               ),
             ),
           ),
-
         ],
       ),
     );
@@ -264,13 +286,10 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen> {
               ),
             ),
           ),
-
-
         ],
       ),
     );
   }
-
 }
 
 class _Member {
@@ -278,11 +297,13 @@ class _Member {
     required this.name,
     required this.initials,
     required this.isChild,
+    required this.battery,
     required this.point,
   });
 
   final String name;
   final String initials;
   final bool isChild;
+  final int? battery;
   final LatLng? point;
 }
