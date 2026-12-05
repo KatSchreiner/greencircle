@@ -16,8 +16,13 @@ class FamilyCircleScreen extends StatefulWidget {
   State<FamilyCircleScreen> createState() => _FamilyCircleScreenState();
 }
 
-class _FamilyCircleScreenState extends State<FamilyCircleScreen> {
+class _FamilyCircleScreenState extends State<FamilyCircleScreen>
+    with TickerProviderStateMixin {
   static const _spbCenter = LatLng(59.9343, 30.3351);
+
+  final MapController _mapController = MapController();
+
+  AnimationController? _flyController;
 
   final List<_Member> _members = const [
     _Member(name: 'Ты', initials: 'Я', isChild: false, battery: null, point: null),
@@ -46,6 +51,37 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text('$action — подключим, когда будет бэкенд')),
     );
+  }
+
+  void _flyTo(LatLng target) {
+    final start = _mapController.camera.center;
+    final zoom = _mapController.camera.zoom;
+
+    _flyController?.dispose();
+    final controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 600),
+    );
+    _flyController = controller;
+
+    controller.addListener(() {
+      final t = Curves.easeInOut.transform(controller.value);
+      _mapController.move(
+        LatLng(
+          start.latitude + (target.latitude - start.latitude) * t,
+          start.longitude + (target.longitude - start.longitude) * t,
+        ),
+        zoom,
+      );
+    });
+    controller.forward();
+  }
+
+  @override
+  void dispose() {
+    _flyController?.dispose();
+    _mapController.dispose();
+    super.dispose();
   }
 
   Widget _buildActionButton({
@@ -88,7 +124,6 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen> {
     );
   }
 
-
   List<Marker> get _memberMarkers {
     return [
       for (final member in _members)
@@ -130,6 +165,7 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen> {
       body: Stack(
         children: [
           FlutterMap(
+            mapController: _mapController,
             options: const MapOptions(
               initialCenter: _spbCenter,
               initialZoom: 13,
@@ -226,7 +262,6 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen> {
             ),
           ),
 
-
           Align(
             alignment: Alignment.centerLeft,
             child: Padding(
@@ -299,7 +334,6 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen> {
                                 },
                               ),
                             ),
-
                             Expanded(
                               child: _buildActionButton(
                                 icon: Icons.hearing_rounded,
@@ -354,7 +388,6 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen> {
                                   onTap: () => _showStub('Создать безопасную зону'),
                                 ),
                               ),
-
                               Expanded(
                                 child: _buildActionButton(
                                   icon: Symbols.footprint,
@@ -365,13 +398,10 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen> {
                                       : null,
                                 ),
                               ),
-
                               const Expanded(child: SizedBox()),
                             ],
                           ),
                         ],
-
-
                       ],
                     ),
                   ),
@@ -379,7 +409,6 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen> {
               ),
             ),
           ),
-
         ],
       ),
     );
@@ -390,6 +419,9 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen> {
 
     return GestureDetector(
       onTap: () {
+        if (!isSelected && member.point != null) {
+          _flyTo(member.point!);
+        }
         setState(() {
           _selectedMemberIndex = isSelected ? null : index;
         });
