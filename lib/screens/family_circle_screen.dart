@@ -4,6 +4,7 @@ import 'package:latlong2/latlong.dart';
 
 import 'family_chat_screen.dart';
 import '../theme/app_colors.dart';
+import 'package:material_symbols_icons/symbols.dart';
 
 class FamilyCircleScreen extends StatefulWidget {
   const FamilyCircleScreen({super.key});
@@ -278,16 +279,18 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen> {
                                   onTap: () => _showStub('Создать безопасную зону'),
                                 ),
                               ),
+
                               Expanded(
                                 child: _buildActionButton(
-                                  icon: Icons.directions_outlined,
-                                  label: 'Маршрут',
+                                  icon: Symbols.footprint,
+                                  label: 'Где был',
                                   isEnabled: _hasRemoteMemberSelected,
                                   onTap: _hasRemoteMemberSelected
-                                      ? () => _showStub('Маршрут до ${_selectedMember!.name}')
+                                      ? () => _showStub('История перемещений ${_selectedMember!.name} за сегодня')
                                       : null,
                                 ),
                               ),
+
                               const Expanded(child: SizedBox()),
                             ],
                           ),
