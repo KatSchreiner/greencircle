@@ -23,6 +23,8 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen> {
 
   int? _selectedMemberIndex;
 
+  bool _isPanelExpanded = false;
+
   _Member? get _selectedMember =>
       _selectedMemberIndex == null ? null : _members[_selectedMemberIndex!];
 
@@ -42,29 +44,35 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen> {
   Widget _buildActionButton({
     required IconData icon,
     required String label,
-    required VoidCallback onTap,
+    required VoidCallback? onTap,
     bool isDanger = false,
+    bool isEnabled = true,
   }) {
+    final Color color;
+    if (!isEnabled) {
+      color = Colors.black26;
+    } else if (isDanger) {
+      color = Colors.redAccent;
+    } else {
+      color = AppColors.primaryText;
+    }
+
     return GestureDetector(
-      onTap: onTap,
+      onTap: isEnabled ? onTap : null,
       behavior: HitTestBehavior.opaque,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 6),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              icon,
-              size: 24,
-              color: isDanger ? Colors.redAccent : AppColors.primaryText,
-            ),
+            Icon(icon, size: 24, color: color),
             const SizedBox(height: 4),
             Text(
               label,
               style: TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w600,
-                color: isDanger ? Colors.redAccent : AppColors.primaryText,
+                color: color,
               ),
             ),
           ],
@@ -72,6 +80,7 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen> {
       ),
     );
   }
+
 
   List<Marker> get _memberMarkers {
     return [
@@ -175,55 +184,101 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen> {
                       BoxShadow(color: Colors.black26, blurRadius: 12),
                     ],
                   ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: _buildActionButton(
-                          icon: Icons.notifications_active_rounded,
-                          label: 'Сигнал',
-                          onTap: () => _showStub('Громкий сигнал'),
-                        ),
-                      ),
-                      Expanded(
-                        child: _buildActionButton(
-                          icon: Icons.emergency_rounded,
-                          label: 'SOS',
-                          isDanger: true,
-                          onTap: () => _showStub('SOS'),
-                        ),
-                      ),
-                      if (_hasRemoteMemberSelected)
-                        Expanded(
-                          child: _buildActionButton(
-                            icon: Icons.message_outlined,
-                            label: 'Написать',
-                            onTap: () => _showStub('Написать ${_selectedMember!.name}'),
-                          ),
-                        ),
-                      if (_hasRemoteMemberSelected)
-                        Expanded(
-                          child: _buildActionButton(
-                            icon: Icons.battery_5_bar_rounded,
-                            label: 'Заряд',
-                            onTap: () => _showStub(
-                              'Заряд ${_selectedMember!.name}: ${_selectedMember!.battery}%',
+                  child: AnimatedSize(
+                    duration: const Duration(milliseconds: 200),
+                    curve: Curves.easeOut,
+                    alignment: Alignment.bottomCenter,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _buildActionButton(
+                                icon: Icons.notifications_active_rounded,
+                                label: 'Сигнал',
+                                onTap: () => _showStub('Громкий сигнал'),
+                              ),
                             ),
-                          ),
+                            Expanded(
+                              child: _buildActionButton(
+                                icon: Icons.emergency_rounded,
+                                label: 'SOS',
+                                isDanger: true,
+                                onTap: () => _showStub('SOS'),
+                              ),
+                            ),
+                            Expanded(
+                              child: _buildActionButton(
+                                icon: Icons.message_outlined,
+                                label: 'Написать',
+                                isEnabled: _hasRemoteMemberSelected,
+                                onTap: _hasRemoteMemberSelected
+                                    ? () => _showStub('Написать ${_selectedMember!.name}')
+                                    : null,
+                              ),
+                            ),
+                            Expanded(
+                              child: _buildActionButton(
+                                icon: Icons.hearing_rounded,
+                                label: 'Звук вокруг',
+                                isEnabled: _canListenAround,
+                                onTap: _canListenAround
+                                    ? () => _showStub('Звук вокруг')
+                                    : null,
+                              ),
+                            ),
+                            Expanded(
+                              child: _buildActionButton(
+                                icon: _isPanelExpanded
+                                    ? Icons.keyboard_arrow_down_rounded
+                                    : Icons.keyboard_arrow_up_rounded,
+                                label: _isPanelExpanded ? 'Скрыть' : 'Ещё',
+                                onTap: () {
+                                  setState(() {
+                                    _isPanelExpanded = !_isPanelExpanded;
+                                  });
+                                },
+                              ),
+                            ),
+                          ],
                         ),
-                      if (_canListenAround)
-                        Expanded(
-                          child: _buildActionButton(
-                            icon: Icons.hearing_rounded,
-                            label: 'Звук вокруг',
-                            onTap: () => _showStub('Звук вокруг'),
+                        if (_isPanelExpanded) ...[
+                          const SizedBox(height: 4),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: _buildActionButton(
+                                  icon: Icons.battery_5_bar_rounded,
+                                  label: 'Заряд',
+                                  isEnabled: _hasRemoteMemberSelected,
+                                  onTap: _hasRemoteMemberSelected
+                                      ? () => _showStub(
+                                      'Заряд ${_selectedMember!.name}: ${_selectedMember!.battery}%')
+                                      : null,
+                                ),
+                              ),
+                              Expanded(
+                                child: _buildActionButton(
+                                  icon: Icons.directions_outlined,
+                                  label: 'Маршрут',
+                                  isEnabled: _hasRemoteMemberSelected,
+                                  onTap: _hasRemoteMemberSelected
+                                      ? () => _showStub('Маршрут до ${_selectedMember!.name}')
+                                      : null,
+                                ),
+                              ),
+                            ],
                           ),
-                        ),
-                    ],
+                        ],
+                      ],
+                    ),
                   ),
                 ),
               ),
             ),
           ),
+
         ],
       ),
     );
