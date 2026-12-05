@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
+import 'family_chat_screen.dart';
 import '../theme/app_colors.dart';
 
 class FamilyCircleScreen extends StatefulWidget {
@@ -210,14 +211,19 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen> {
                             ),
                             Expanded(
                               child: _buildActionButton(
-                                icon: Icons.message_outlined,
-                                label: 'Написать',
-                                isEnabled: _hasRemoteMemberSelected,
-                                onTap: _hasRemoteMemberSelected
-                                    ? () => _showStub('Написать ${_selectedMember!.name}')
-                                    : null,
+                                icon: Icons.chat_bubble_outline_rounded,
+                                label: 'Чат',
+                                onTap: () {
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => const FamilyChatScreen(),
+                                    ),
+                                  );
+                                },
                               ),
                             ),
+
                             Expanded(
                               child: _buildActionButton(
                                 icon: Icons.hearing_rounded,
