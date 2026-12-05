@@ -266,6 +266,20 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen> {
                               ),
                               Expanded(
                                 child: _buildActionButton(
+                                  icon: Icons.location_on_outlined,
+                                  label: 'Метка',
+                                  onTap: () => _showStub('Поставить метку на карте'),
+                                ),
+                              ),
+                              Expanded(
+                                child: _buildActionButton(
+                                  icon: Icons.shield_outlined,
+                                  label: 'Зона',
+                                  onTap: () => _showStub('Создать безопасную зону'),
+                                ),
+                              ),
+                              Expanded(
+                                child: _buildActionButton(
                                   icon: Icons.directions_outlined,
                                   label: 'Маршрут',
                                   isEnabled: _hasRemoteMemberSelected,
@@ -274,9 +288,12 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen> {
                                       : null,
                                 ),
                               ),
+                              const Expanded(child: SizedBox()),
                             ],
                           ),
                         ],
+
+
                       ],
                     ),
                   ),
