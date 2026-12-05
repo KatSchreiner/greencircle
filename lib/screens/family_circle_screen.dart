@@ -15,12 +15,59 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen> {
   static const _spbCenter = LatLng(59.9343, 30.3351);
 
   final List<_Member> _members = const [
-    _Member(name: 'Ты', initials: 'Я', point: null),
-    _Member(name: 'Мама', initials: 'М', point: LatLng(59.9343, 30.3351)),
-    _Member(name: 'Папа', initials: 'П', point: LatLng(59.9390, 30.3158)),
+    _Member(name: 'Ты', initials: 'Я', isChild: false, point: null),
+    _Member(name: 'Мама', initials: 'М', isChild: false, point: LatLng(59.9343, 30.3351)),
+    _Member(name: 'Папа', initials: 'П', isChild: false, point: LatLng(59.9390, 30.3158)),
+    _Member(name: 'Саша', initials: 'С', isChild: true, point: LatLng(59.9410, 30.3300)),
   ];
 
+
   int? _selectedMemberIndex;
+
+  bool get _canListenAround =>
+      _selectedMemberIndex != null &&
+          _members[_selectedMemberIndex!].isChild;
+
+  void _showStub(String action) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('$action — подключим, когда будет бэкенд')),
+    );
+  }
+
+  Widget _buildActionButton({
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
+    bool isDanger = false,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              icon,
+              size: 24,
+              color: isDanger ? Colors.redAccent : AppColors.primaryText,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: isDanger ? Colors.redAccent : AppColors.primaryText,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
 
   List<Marker> get _memberMarkers {
     return [
@@ -108,6 +155,53 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen> {
               ),
             ),
           ),
+
+          Align(
+            alignment: Alignment.bottomCenter,
+            child: SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.only(left: 16, right: 16, bottom: 12),
+                child: Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(20),
+                    boxShadow: const [
+                      BoxShadow(color: Colors.black26, blurRadius: 12),
+                    ],
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: _buildActionButton(
+                          icon: Icons.notifications_active_rounded,
+                          label: 'Сигнал',
+                          onTap: () => _showStub('Громкий сигнал'),
+                        ),
+                      ),
+                      Expanded(
+                        child: _buildActionButton(
+                          icon: Icons.emergency_rounded,
+                          label: 'SOS',
+                          isDanger: true,
+                          onTap: () => _showStub('SOS'),
+                        ),
+                      ),
+                      if (_canListenAround)
+                        Expanded(
+                          child: _buildActionButton(
+                            icon: Icons.hearing_rounded,
+                            label: 'Звук вокруг',
+                            onTap: () => _showStub('Звук вокруг'),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+
         ],
       ),
     );
@@ -170,6 +264,8 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen> {
               ),
             ),
           ),
+
+
         ],
       ),
     );
@@ -181,10 +277,12 @@ class _Member {
   const _Member({
     required this.name,
     required this.initials,
+    required this.isChild,
     required this.point,
   });
 
   final String name;
   final String initials;
+  final bool isChild;
   final LatLng? point;
 }
