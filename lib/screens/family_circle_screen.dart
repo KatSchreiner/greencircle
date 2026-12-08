@@ -197,14 +197,17 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
           width: 36,
           height: 36,
           alignment: Alignment.center,
-          child: Container(
-            decoration: BoxDecoration(
-              color: Colors.blue,
-              shape: BoxShape.circle,
-              border: Border.all(color: Colors.white, width: 3),
-              boxShadow: const [
-                BoxShadow(color: Colors.black26, blurRadius: 6),
-              ],
+          child: GestureDetector(
+            onTap: () => _flyTo(_myLocation!),
+            child: Container(
+              decoration: BoxDecoration(
+                color: AppColors.mint,
+                shape: BoxShape.circle,
+                border: Border.all(color: Colors.white, width: 3),
+                boxShadow: const [
+                  BoxShadow(color: Colors.black26, blurRadius: 6),
+                ],
+              ),
             ),
           ),
         ),
@@ -215,31 +218,40 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
             width: 36,
             height: 36,
             alignment: Alignment.center,
-            child: Container(
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: AppColors.mint,
-                  width: 2,
+            child: GestureDetector(
+              onTap: () {
+                _flyTo(member.point!);
+                setState(() {
+                  _selectedMemberIndex = _members.indexOf(member);
+                });
+              },
+              child: Container(
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: AppColors.mint,
+                    width: 2,
+                  ),
+                  boxShadow: const [
+                    BoxShadow(color: Colors.black26, blurRadius: 6),
+                  ],
                 ),
-                boxShadow: const [
-                  BoxShadow(color: Colors.black26, blurRadius: 6),
-                ],
-              ),
-              alignment: Alignment.center,
-              child: Text(
-                member.initials,
-                style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.primaryText,
+                alignment: Alignment.center,
+                child: Text(
+                  member.initials,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.primaryText,
+                  ),
                 ),
               ),
             ),
           ),
     ];
   }
+
 
   @override
   Widget build(BuildContext context) {
@@ -517,13 +529,17 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
 
     return GestureDetector(
       onTap: () {
-        if (!isSelected && member.point != null) {
-          _flyTo(member.point!);
+        if (!isSelected) {
+          final target = index == 0 ? _myLocation : member.point;
+          if (target != null) {
+            _flyTo(target);
+          }
         }
         setState(() {
           _selectedMemberIndex = isSelected ? null : index;
         });
       },
+
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
