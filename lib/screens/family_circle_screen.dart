@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:geolocator/geolocator.dart';
 
 import 'family_chat_screen.dart';
 import 'notifications_screen.dart';
@@ -23,6 +24,8 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
   final MapController _mapController = MapController();
 
   AnimationController? _flyController;
+
+  LatLng? _myLocation;
 
   final List<_Member> _members = const [
     _Member(name: 'Ты', initials: 'Я', isChild: false, battery: null, point: null),
@@ -78,6 +81,66 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
     controller.forward();
   }
 
+  @override
+  void initState() {
+    super.initState();
+    _getMyLocation();
+  }
+
+  Future<void> _getMyLocation() async {
+    final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+    if (!serviceEnabled) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Включи геолокацию в настройках телефона')),
+        );
+      }
+      return;
+    }
+
+    var permission = await Geolocator.checkPermission();
+    if (permission == LocationPermission.denied) {
+      permission = await Geolocator.requestPermission();
+      if (permission == LocationPermission.denied) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Без разрешения на геолокацию точка «Я» не появится'),
+            ),
+          );
+        }
+        return;
+      }
+    }
+    if (permission == LocationPermission.deniedForever) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Геолокация запрещена навсегда — включи её в настройках приложения'),
+          ),
+        );
+      }
+      return;
+    }
+
+    try {
+      final position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(accuracy: LocationAccuracy.high),
+      );
+      final point = LatLng(position.latitude, position.longitude);
+
+      setState(() {
+        _myLocation = point;
+      });
+      _flyTo(point);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Не получилось определить местоположение')),
+        );
+      }
+    }
+  }
 
   @override
   void dispose() {
@@ -128,6 +191,23 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
 
   List<Marker> get _memberMarkers {
     return [
+      if (_myLocation != null)
+        Marker(
+          point: _myLocation!,
+          width: 36,
+          height: 36,
+          alignment: Alignment.center,
+          child: Container(
+            decoration: BoxDecoration(
+              color: Colors.blue,
+              shape: BoxShape.circle,
+              border: Border.all(color: Colors.white, width: 3),
+              boxShadow: const [
+                BoxShadow(color: Colors.black26, blurRadius: 6),
+              ],
+            ),
+          ),
+        ),
       for (final member in _members)
         if (member.point != null)
           Marker(
@@ -279,7 +359,6 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
               ),
             ),
           ),
-
 
           Align(
             alignment: Alignment.centerLeft,

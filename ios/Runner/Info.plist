@@ -70,5 +70,8 @@
 	<key>NSLocationWhenInUseUsageDescription</key>
     <string>Приложение показывает вашим близким ваше местоположение на карте круга</string>
 
+<key>NSLocationWhenInUseUsageDescription</key>
+<string>Чтобы показывать вас на карте круга, приложению нужна геолокация</string>
+
 </dict>
 </plist>
