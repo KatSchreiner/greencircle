@@ -353,6 +353,7 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
       _ready = true;
       if (cached != null) {
         _selectedMemberIndex = 0;
+        _openMemberIndex = 0;
       }
     });
 
@@ -374,6 +375,7 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
           setState(() {
             _myLocation = point;
             _selectedMemberIndex ??= 0;
+            _openMemberIndex ??= 0;
           });
           _flyTo(point);
         } else {
