@@ -21,7 +21,7 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
     with TickerProviderStateMixin {
   static const _spbCenter = LatLng(59.9343, 30.3351);
 
-  // Свернутый лист: чуть выше, чтобы аватар и имя были видны полностью
+  // Свернутый лист: чуть выше, чтобы аватар, имя и адрес были видны полностью
   static const double _collapsedSheetSize = 0.32;
 
   final MapController _mapController = MapController();
@@ -40,10 +40,38 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
   bool _isSheetExpanded = false;
 
   final List<_Member> _members = const [
-    _Member(name: 'Ты', initials: 'Я', isChild: false, battery: null, point: null),
-    _Member(name: 'Мама', initials: 'М', isChild: false, battery: 68, point: LatLng(59.9343, 30.3351)),
-    _Member(name: 'Папа', initials: 'П', isChild: false, battery: 23, point: LatLng(59.9390, 30.3158)),
-    _Member(name: 'Саша', initials: 'С', isChild: true, battery: 41, point: LatLng(59.9410, 30.3300)),
+    _Member(
+      name: 'Ты',
+      initials: 'Я',
+      isChild: false,
+      battery: 87,
+      address: 'Невский проспект, 28',
+      point: null,
+    ),
+    _Member(
+      name: 'Мама',
+      initials: 'М',
+      isChild: false,
+      battery: 68,
+      address: 'ул. Некрасова, 14',
+      point: LatLng(59.9343, 30.3351),
+    ),
+    _Member(
+      name: 'Папа',
+      initials: 'П',
+      isChild: false,
+      battery: 23,
+      address: 'Синоперская набережная, 72',
+      point: LatLng(59.9390, 30.3158),
+    ),
+    _Member(
+      name: 'Саша',
+      initials: 'С',
+      isChild: true,
+      battery: 41,
+      address: 'ул. Достоевского, 3',
+      point: LatLng(59.9410, 30.3300),
+    ),
   ];
 
   int? _selectedMemberIndex;
@@ -91,7 +119,7 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
       _openMemberIndex = index;
       _isSheetExpanded = false;
     });
-    // Тап по аватару показывает только свёрнутую полоску с именем
+    // Тап по аватару показывает только свёрнутую полоску с именем и адресом
     _collapseSheet();
     final target = index == 0 ? _myLocation : _members[index].point;
     if (target != null) {
@@ -114,6 +142,32 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
         _isSheetExpanded = expanded;
       });
     }
+  }
+
+  Widget _buildBatteryIndicator(int battery) {
+    final isLow = battery <= 20;
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(
+          isLow
+              ? Icons.battery_alert_rounded
+              : Icons.battery_5_bar_rounded,
+          size: 20,
+          color: isLow ? Colors.redAccent : Colors.black45,
+        ),
+        const SizedBox(width: 4),
+        Text(
+          '$battery%',
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+            color: isLow ? Colors.redAccent : AppColors.primaryText,
+          ),
+        ),
+      ],
+    );
   }
 
   void _flyTo(LatLng target) {
@@ -504,7 +558,7 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
     final member = _members[index];
     final isSelf = index == 0;
 
-    // Свёрнутое состояние: только аватар и имя
+    // Свёрнутое состояние: аватар, имя, адрес и заряд справа
     if (!_isSheetExpanded) {
       return GestureDetector(
         onTap: _expandSheet,
@@ -548,7 +602,9 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                       ),
                     ),
                     Text(
-                      isSelf ? 'Это ты' : 'Тапни, чтобы открыть',
+                      member.address,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         fontSize: 12,
                         color: Colors.black45,
@@ -557,19 +613,16 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                   ],
                 ),
               ),
-              const Icon(
-                Icons.keyboard_arrow_up_rounded,
-                color: AppColors.primaryText,
-              ),
+              _buildBatteryIndicator(member.battery),
             ],
           ),
         ),
       );
     }
 
-    // Развёрнутая карточка: полный контент
+    // Развёрнутая карточка: заряд в правом углу шапки, без крестика
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 8, 20),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -610,7 +663,9 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                       ),
                     ),
                     Text(
-                      isSelf ? 'Это ты' : 'На карте',
+                      member.address,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         fontSize: 12,
                         color: Colors.black45,
@@ -619,54 +674,24 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                   ],
                 ),
               ),
-              IconButton(
-                icon: const Icon(
-                  Icons.close_rounded,
-                  color: AppColors.primaryText,
-                ),
-                onPressed: _closeMemberCard,
-              ),
+              const SizedBox(width: 8),
+              _buildBatteryIndicator(member.battery),
             ],
           ),
-          if (!isSelf && member.battery != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 8, left: 4),
-              child: Row(
-                children: [
-                  Icon(
-                    member.battery! <= 20
-                        ? Icons.battery_alert_rounded
-                        : Icons.battery_5_bar_rounded,
-                    size: 20,
-                    color: member.battery! <= 20
-                        ? Colors.redAccent
-                        : Colors.black45,
+          if (!isSelf)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                onPressed: () => _showStub(
+                    'История перемещений ${member.name} за сегодня'),
+                child: const Text(
+                  'Где был',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.primaryText,
                   ),
-                  const SizedBox(width: 8),
-                  Text(
-                    'Заряд: ${member.battery}%',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: member.battery! <= 20
-                          ? Colors.redAccent
-                          : AppColors.primaryText,
-                    ),
-                  ),
-                  const Spacer(),
-                  TextButton(
-                    onPressed: () => _showStub(
-                        'История перемещений ${member.name} за сегодня'),
-                    child: const Text(
-                      'Где был',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.primaryText,
-                      ),
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
         ],
@@ -683,7 +708,7 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              // Тянущийся лист: полоска с именем <-> карточка участника
+              // Тянущийся лист: полоска с именем и адресом <-> карточка участника
               SizedBox(
                 height: 280,
                 child: DraggableScrollableSheet(
@@ -1113,12 +1138,14 @@ class _Member {
     required this.initials,
     required this.isChild,
     required this.battery,
+    required this.address,
     required this.point,
   });
 
   final String name;
   final String initials;
   final bool isChild;
-  final int? battery;
+  final int battery;
+  final String address;
   final LatLng? point;
 }
