@@ -42,8 +42,6 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
 
   int _unreadNotifications = 3;
 
-  bool _isPanelExpanded = false;
-
   final List<Marker> _customMarkers = [];
 
   bool _isPlacingLabel = false;
@@ -663,115 +661,63 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                       BoxShadow(color: Colors.black26, blurRadius: 12),
                     ],
                   ),
-                  child: AnimatedSize(
-                    duration: const Duration(milliseconds: 200),
-                    curve: Curves.easeOut,
-                    alignment: Alignment.bottomCenter,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: _buildActionButton(
-                                icon: Icons.notifications_active_rounded,
-                                label: 'Сигнал',
-                                onTap: () => _showStub('Громкий сигнал'),
-                              ),
-                            ),
-                            Expanded(
-                              child: _buildActionButton(
-                                icon: Icons.chat_bubble_outline_rounded,
-                                label: 'Чат',
-                                onTap: () {
-                                  Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (_) => const FamilyChatScreen(),
-                                    ),
-                                  );
-                                },
-                              ),
-                            ),
-                            Expanded(
-                              child: _buildActionButton(
-                                icon: Icons.hearing_rounded,
-                                label: 'Слушать',
-                                isEnabled: _canListenAround,
-                                onTap: _canListenAround
-                                    ? () => _showStub('Звук вокруг')
-                                    : null,
-                              ),
-                            ),
-                            Expanded(
-                              child: _buildActionButton(
-                                icon: _isPanelExpanded
-                                    ? Icons.keyboard_arrow_down_rounded
-                                    : Icons.keyboard_arrow_up_rounded,
-                                label: _isPanelExpanded ? 'Скрыть' : 'Ещё',
-                                onTap: () {
-                                  setState(() {
-                                    _isPanelExpanded = !_isPanelExpanded;
-                                  });
-                                },
-                              ),
-                            ),
-                          ],
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: _buildActionButton(
+                          icon: Icons.notifications_active_rounded,
+                          label: 'Сигнал',
+                          onTap: () => _showStub('Громкий сигнал'),
                         ),
-                        if (_isPanelExpanded) ...[
-                          const SizedBox(height: 4),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: _buildActionButton(
-                                  icon: Icons.battery_5_bar_rounded,
-                                  label: 'Заряд',
-                                  isEnabled: _hasRemoteMemberSelected,
-                                  onTap: _hasRemoteMemberSelected
-                                      ? () => _showStub(
-                                      'Заряд ${_selectedMember!.name}: ${_selectedMember!.battery}%')
-                                      : null,
-                                ),
+                      ),
+                      Expanded(
+                        child: _buildActionButton(
+                          icon: Icons.chat_bubble_outline_rounded,
+                          label: 'Чат',
+                          onTap: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => const FamilyChatScreen(),
                               ),
-                              Expanded(
-                                child: _buildActionButton(
-                                  icon: _isPlacingLabel
-                                      ? Icons.location_on_rounded
-                                      : Icons.location_on_outlined,
-                                  label: _isPlacingLabel ? 'Ставим…' : 'Метка',
-                                  isActive: _isPlacingLabel,
-                                  onTap: _isPlacingLabel
-                                      ? () {
-                                    setState(() {
-                                      _isPlacingLabel = false;
-                                    });
-                                  }
-                                      : _startPlacingLabel,
-                                ),
-                              ),
-                              Expanded(
-                                child: _buildActionButton(
-                                  icon: Icons.shield_outlined,
-                                  label: 'Зона',
-                                  onTap: () => _showStub('Создать безопасную зону'),
-                                ),
-                              ),
-                              Expanded(
-                                child: _buildActionButton(
-                                  icon: Symbols.footprint,
-                                  label: 'Где был',
-                                  isEnabled: _hasRemoteMemberSelected,
-                                  onTap: _hasRemoteMemberSelected
-                                      ? () => _showStub('История перемещений ${_selectedMember!.name} за сегодня')
-                                      : null,
-                                ),
-                              ),
-                              const Expanded(child: SizedBox()),
-                            ],
-                          ),
-                        ],
-                      ],
-                    ),
+                            );
+                          },
+                        ),
+                      ),
+                      Expanded(
+                        child: _buildActionButton(
+                          icon: Icons.hearing_rounded,
+                          label: 'Слушать',
+                          isEnabled: _canListenAround,
+                          onTap: _canListenAround
+                              ? () => _showStub('Звук вокруг')
+                              : null,
+                        ),
+                      ),
+                      Expanded(
+                        child: _buildActionButton(
+                          icon: _isPlacingLabel
+                              ? Icons.location_on_rounded
+                              : Icons.location_on_outlined,
+                          label: _isPlacingLabel ? 'Ставим…' : 'Метка',
+                          isActive: _isPlacingLabel,
+                          onTap: _isPlacingLabel
+                              ? () {
+                            setState(() {
+                              _isPlacingLabel = false;
+                            });
+                          }
+                              : _startPlacingLabel,
+                        ),
+                      ),
+                      Expanded(
+                        child: _buildActionButton(
+                          icon: Icons.shield_outlined,
+                          label: 'Зона',
+                          onTap: () => _showStub('Создать безопасную зону'),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
