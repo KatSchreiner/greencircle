@@ -297,6 +297,7 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
     required VoidCallback? onTap,
     bool isDanger = false,
     bool isEnabled = true,
+    bool isActive = false,
   }) {
     final Color color;
     if (!isEnabled) {
@@ -312,24 +313,34 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
       behavior: HitTestBehavior.opaque,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 6),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 24, color: color),
-            const SizedBox(height: 4),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-                color: color,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          decoration: BoxDecoration(
+            color: isActive
+                ? AppColors.mint.withValues(alpha: 0.35)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 24, color: color),
+              const SizedBox(height: 4),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: color,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
+
 
   List<Marker> get _memberMarkers {
     return [
@@ -668,8 +679,11 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                               ),
                               Expanded(
                                 child: _buildActionButton(
-                                  icon: Icons.location_on_outlined,
-                                  label: 'Метка',
+                                  icon: _isPlacingLabel
+                                      ? Icons.location_on_rounded
+                                      : Icons.location_on_outlined,
+                                  label: _isPlacingLabel ? 'Ставим…' : 'Метка',
+                                  isActive: _isPlacingLabel,
                                   onTap: _isPlacingLabel
                                       ? () {
                                     setState(() {
@@ -679,6 +693,7 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                                       : _startPlacingLabel,
                                 ),
                               ),
+
                               Expanded(
                                 child: _buildActionButton(
                                   icon: Icons.shield_outlined,
