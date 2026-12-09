@@ -29,6 +29,8 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
 
   int _myLocationPulse = 0;
 
+  bool _ready = false;
+
   final List<_Member> _members = const [
     _Member(name: 'Ты', initials: 'Я', isChild: false, battery: null, point: null),
     _Member(name: 'Мама', initials: 'М', isChild: false, battery: 68, point: LatLng(59.9343, 30.3351)),
@@ -86,61 +88,89 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
   @override
   void initState() {
     super.initState();
-    _getMyLocation();
+    _initLocation();
   }
 
-  Future<void> _getMyLocation() async {
+  Future<void> _initLocation() async {
+    LatLng? cached;
+
     final serviceEnabled = await Geolocator.isLocationServiceEnabled();
-    if (!serviceEnabled) {
+
+    var permission = LocationPermission.denied;
+    if (serviceEnabled) {
+      permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+      if (permission == LocationPermission.deniedForever) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Геолокация запрещена навсегда — включи её в настройках приложения'),
+            ),
+          );
+        }
+      }
+    } else {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Включи геолокацию в настройках телефона')),
         );
       }
-      return;
     }
 
-    var permission = await Geolocator.checkPermission();
-    if (permission == LocationPermission.denied) {
-      permission = await Geolocator.requestPermission();
-      if (permission == LocationPermission.denied) {
+    final hasPermission = permission == LocationPermission.whileInUse ||
+        permission == LocationPermission.always;
+
+    // Мгновенный кэш: карта откроется уже на тебе, без прыжка
+    if (hasPermission) {
+      try {
+        final last = await Geolocator.getLastKnownPosition();
+        if (last != null) {
+          cached = LatLng(last.latitude, last.longitude);
+        }
+      } catch (_) {}
+    }
+
+    setState(() {
+      _myLocation = cached;
+      _ready = true;
+      if (cached != null) {
+        _selectedMemberIndex = 0;
+      }
+    });
+
+    // Точный фикс в фоне: летим только если камера реально не там
+    if (hasPermission) {
+      try {
+        final position = await Geolocator.getCurrentPosition(
+          locationSettings: const LocationSettings(accuracy: LocationAccuracy.high),
+        );
+        final point = LatLng(position.latitude, position.longitude);
+
+        final meters = const Distance().as(
+          LengthUnit.Meter,
+          _mapController.camera.center,
+          point,
+        );
+
+        if (cached == null || meters > 200) {
+          setState(() {
+            _myLocation = point;
+            _selectedMemberIndex ??= 0;
+          });
+          _flyTo(point);
+        } else {
+          setState(() {
+            _myLocation = point;
+          });
+        }
+      } catch (_) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Без разрешения на геолокацию точка «Я» не появится'),
-            ),
+            const SnackBar(content: Text('Не получилось уточнить местоположение')),
           );
         }
-        return;
-      }
-    }
-    if (permission == LocationPermission.deniedForever) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Геолокация запрещена навсегда — включи её в настройках приложения'),
-          ),
-        );
-      }
-      return;
-    }
-
-    try {
-      final position = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(accuracy: LocationAccuracy.high),
-      );
-      final point = LatLng(position.latitude, position.longitude);
-
-      setState(() {
-        _myLocation = point;
-        _selectedMemberIndex = 0;
-      });
-      _flyTo(point);
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Не получилось определить местоположение')),
-        );
       }
     }
   }
@@ -293,20 +323,23 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
     return Scaffold(
       body: Stack(
         children: [
-          FlutterMap(
-            mapController: _mapController,
-            options: const MapOptions(
-              initialCenter: _spbCenter,
-              initialZoom: 13,
-            ),
-            children: [
-              TileLayer(
-                urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                userAgentPackageName: 'com.example.green_circle',
+          if (!_ready)
+            const Center(child: CircularProgressIndicator())
+          else
+            FlutterMap(
+              mapController: _mapController,
+              options: MapOptions(
+                initialCenter: _myLocation ?? _spbCenter,
+                initialZoom: _myLocation != null ? 16 : 13,
               ),
-              MarkerLayer(markers: _memberMarkers),
-            ],
-          ),
+              children: [
+                TileLayer(
+                  urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                  userAgentPackageName: 'com.example.green_circle',
+                ),
+                MarkerLayer(markers: _memberMarkers),
+              ],
+            ),
 
           SafeArea(
             child: Padding(
