@@ -27,6 +27,8 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
 
   LatLng? _myLocation;
 
+  int _myLocationPulse = 0;
+
   final List<_Member> _members = const [
     _Member(name: 'Ты', initials: 'Я', isChild: false, battery: null, point: null),
     _Member(name: 'Мама', initials: 'М', isChild: false, battery: 68, point: LatLng(59.9343, 30.3351)),
@@ -131,6 +133,7 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
 
       setState(() {
         _myLocation = point;
+        _selectedMemberIndex = 0;
       });
       _flyTo(point);
     } catch (_) {
@@ -198,19 +201,51 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
           height: 36,
           alignment: Alignment.center,
           child: GestureDetector(
-            onTap: () => _flyTo(_myLocation!),
-            child: Container(
-              decoration: BoxDecoration(
-                color: AppColors.mint,
-                shape: BoxShape.circle,
-                border: Border.all(color: Colors.white, width: 3),
-                boxShadow: const [
-                  BoxShadow(color: Colors.black26, blurRadius: 6),
-                ],
-              ),
+            onTap: () {
+              setState(() {
+                _myLocationPulse++;
+              });
+              _flyTo(_myLocation!);
+            },
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                TweenAnimationBuilder<double>(
+                  key: ValueKey(_myLocationPulse),
+                  tween: Tween(begin: 0.0, end: 1.0),
+                  duration: const Duration(milliseconds: 800),
+                  curve: Curves.easeOut,
+                  builder: (context, t, child) {
+                    return Container(
+                      width: 36,
+                      height: 36,
+                      transform: Matrix4.diagonal3Values(
+                        1 + 1.2 * t,
+                        1 + 1.2 * t,
+                        1,
+                      ),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: AppColors.mint.withValues(alpha: 0.4 * (1 - t)),
+                      ),
+                    );
+                  },
+                ),
+                Container(
+                  decoration: BoxDecoration(
+                    color: AppColors.mint,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.white, width: 3),
+                    boxShadow: const [
+                      BoxShadow(color: Colors.black26, blurRadius: 6),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ),
         ),
+
       for (final member in _members)
         if (member.point != null)
           Marker(
@@ -447,7 +482,7 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                             Expanded(
                               child: _buildActionButton(
                                 icon: Icons.hearing_rounded,
-                                label: 'Звук вокруг',
+                                label: 'Слушать',
                                 isEnabled: _canListenAround,
                                 onTap: _canListenAround
                                     ? () => _showStub('Звук вокруг')
