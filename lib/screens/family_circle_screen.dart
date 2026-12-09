@@ -261,12 +261,7 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
     setState(() {
       _isPlacingLabel = true;
     });
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        duration: Duration(seconds: 2),
-        content: Text('Коснись карты, чтобы поставить метку'),
-      ),
-    );
+    // Подсказка показывается прямо в полоске листа, а не снекбаром
   }
 
   void _confirmRemoveLabel(int index) {
@@ -523,6 +518,38 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
 
   Widget _buildMemberCardContent() {
     final index = _openMemberIndex;
+
+    // Режим постановки метки: подсказка вместо обычного содержимого полоски
+    if (_isPlacingLabel) {
+      return Container(
+        margin: const EdgeInsets.fromLTRB(12, 4, 12, 20),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: AppColors.mint.withValues(alpha: 0.25),
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: const Row(
+          children: [
+            Icon(
+              Icons.location_on_rounded,
+              size: 20,
+              color: AppColors.primaryText,
+            ),
+            SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Коснись карты, чтобы поставить метку',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.primaryText,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
 
     // Никто не выбран: подсказка в свернутой полоске
     if (index == null) {
