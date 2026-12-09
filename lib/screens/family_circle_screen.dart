@@ -21,15 +21,23 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
     with TickerProviderStateMixin {
   static const _spbCenter = LatLng(59.9343, 30.3351);
 
+  // Свернутый лист: чуть выше, чтобы аватар и имя были видны полностью
+  static const double _collapsedSheetSize = 0.32;
+
   final MapController _mapController = MapController();
 
   AnimationController? _flyController;
+
+  final DraggableScrollableController _sheetController =
+  DraggableScrollableController();
 
   LatLng? _myLocation;
 
   int _myLocationPulse = 0;
 
   bool _ready = false;
+
+  bool _isSheetExpanded = false;
 
   final List<_Member> _members = const [
     _Member(name: 'Ты', initials: 'Я', isChild: false, battery: null, point: null),
@@ -40,6 +48,8 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
 
   int? _selectedMemberIndex;
 
+  int? _openMemberIndex;
+
   int _unreadNotifications = 3;
 
   final List<Marker> _customMarkers = [];
@@ -49,9 +59,6 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
   _Member? get _selectedMember =>
       _selectedMemberIndex == null ? null : _members[_selectedMemberIndex!];
 
-  bool get _hasRemoteMemberSelected =>
-      _selectedMember != null && _selectedMemberIndex != 0;
-
   bool get _canListenAround =>
       _selectedMemberIndex != null &&
           _members[_selectedMemberIndex!].isChild;
@@ -60,6 +67,53 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text('$action — подключим, когда будет бэкенд')),
     );
+  }
+
+  void _expandSheet() {
+    _sheetController.animateTo(
+      1.0,
+      duration: const Duration(milliseconds: 250),
+      curve: Curves.easeOut,
+    );
+  }
+
+  void _collapseSheet() {
+    _sheetController.animateTo(
+      _collapsedSheetSize,
+      duration: const Duration(milliseconds: 250),
+      curve: Curves.easeOut,
+    );
+  }
+
+  void _openMemberCard(int index) {
+    setState(() {
+      _selectedMemberIndex = index;
+      _openMemberIndex = index;
+      _isSheetExpanded = false;
+    });
+    // Тап по аватару показывает только свёрнутую полоску с именем
+    _collapseSheet();
+    final target = index == 0 ? _myLocation : _members[index].point;
+    if (target != null) {
+      _flyTo(target);
+    }
+  }
+
+  void _closeMemberCard() {
+    setState(() {
+      _openMemberIndex = null;
+      _isSheetExpanded = false;
+    });
+    _collapseSheet();
+  }
+
+  void _onSheetChanged() {
+    final expanded = _sheetController.size >= 0.95;
+    if (expanded != _isSheetExpanded) {
+      setState(() {
+        _isSheetExpanded = expanded;
+      });
+    }
   }
 
   void _flyTo(LatLng target) {
@@ -195,6 +249,7 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
   @override
   void initState() {
     super.initState();
+    _sheetController.addListener(_onSheetChanged);
     _initLocation();
   }
 
@@ -284,6 +339,8 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
 
   @override
   void dispose() {
+    _sheetController.removeListener(_onSheetChanged);
+    _sheetController.dispose();
     _flyController?.dispose();
     _mapController.dispose();
     super.dispose();
@@ -332,6 +389,347 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                   color: color,
                 ),
               ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildActionPanel() {
+    return Container(
+      padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(20)),
+        boxShadow: const [
+          BoxShadow(color: Colors.black26, blurRadius: 12),
+        ],
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: _buildActionButton(
+              icon: Icons.notifications_active_rounded,
+              label: 'Сигнал',
+              onTap: () => _showStub('Громкий сигнал'),
+            ),
+          ),
+          Expanded(
+            child: _buildActionButton(
+              icon: Icons.chat_bubble_outline_rounded,
+              label: 'Чат',
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const FamilyChatScreen(),
+                  ),
+                );
+              },
+            ),
+          ),
+          Expanded(
+            child: _buildActionButton(
+              icon: Icons.hearing_rounded,
+              label: 'Слушать',
+              isEnabled: _canListenAround,
+              onTap: _canListenAround ? () => _showStub('Звук вокруг') : null,
+            ),
+          ),
+          Expanded(
+            child: _buildActionButton(
+              icon: _isPlacingLabel
+                  ? Icons.location_on_rounded
+                  : Icons.location_on_outlined,
+              label: _isPlacingLabel ? 'Ставим…' : 'Метка',
+              isActive: _isPlacingLabel,
+              onTap: _isPlacingLabel
+                  ? () {
+                setState(() {
+                  _isPlacingLabel = false;
+                });
+              }
+                  : _startPlacingLabel,
+            ),
+          ),
+          Expanded(
+            child: _buildActionButton(
+              icon: Icons.shield_outlined,
+              label: 'Зона',
+              onTap: () => _showStub('Создать безопасную зону'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMemberCardContent() {
+    final index = _openMemberIndex;
+
+    // Никто не выбран: подсказка в свернутой полоске
+    if (index == null) {
+      return const Padding(
+        padding: EdgeInsets.fromLTRB(16, 4, 16, 20),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Мой круг',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.primaryText,
+                    ),
+                  ),
+                  Text(
+                    'Тапни по аватару, чтобы выбрать участника',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Colors.black45,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final member = _members[index];
+    final isSelf = index == 0;
+
+    // Свёрнутое состояние: только аватар и имя
+    if (!_isSheetExpanded) {
+      return GestureDetector(
+        onTap: _expandSheet,
+        behavior: HitTestBehavior.opaque,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+          child: Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: AppColors.mint, width: 2),
+                  boxShadow: const [
+                    BoxShadow(color: Colors.black12, blurRadius: 6),
+                  ],
+                ),
+                alignment: Alignment.center,
+                child: Text(
+                  member.initials,
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.primaryText,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      member.name,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.primaryText,
+                      ),
+                    ),
+                    Text(
+                      isSelf ? 'Это ты' : 'Тапни, чтобы открыть',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Colors.black45,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(
+                Icons.keyboard_arrow_up_rounded,
+                color: AppColors.primaryText,
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    // Развёрнутая карточка: полный контент
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 8, 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: AppColors.mint, width: 2),
+                  boxShadow: const [
+                    BoxShadow(color: Colors.black12, blurRadius: 6),
+                  ],
+                ),
+                alignment: Alignment.center,
+                child: Text(
+                  member.initials,
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.primaryText,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      member.name,
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.primaryText,
+                      ),
+                    ),
+                    Text(
+                      isSelf ? 'Это ты' : 'На карте',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Colors.black45,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                icon: const Icon(
+                  Icons.close_rounded,
+                  color: AppColors.primaryText,
+                ),
+                onPressed: _closeMemberCard,
+              ),
+            ],
+          ),
+          if (!isSelf && member.battery != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8, left: 4),
+              child: Row(
+                children: [
+                  Icon(
+                    member.battery! <= 20
+                        ? Icons.battery_alert_rounded
+                        : Icons.battery_5_bar_rounded,
+                    size: 20,
+                    color: member.battery! <= 20
+                        ? Colors.redAccent
+                        : Colors.black45,
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    'Заряд: ${member.battery}%',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: member.battery! <= 20
+                          ? Colors.redAccent
+                          : AppColors.primaryText,
+                    ),
+                  ),
+                  const Spacer(),
+                  TextButton(
+                    onPressed: () => _showStub(
+                        'История перемещений ${member.name} за сегодня'),
+                    child: const Text(
+                      'Где был',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.primaryText,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBottomArea() {
+    return Align(
+      alignment: Alignment.bottomCenter,
+      child: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.only(left: 16, right: 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // Тянущийся лист: полоска с именем <-> карточка участника
+              SizedBox(
+                height: 280,
+                child: DraggableScrollableSheet(
+                  controller: _sheetController,
+                  initialChildSize: _collapsedSheetSize,
+                  minChildSize: _collapsedSheetSize,
+                  // Без выбранного участника лист не тянется вверх
+                  maxChildSize:
+                  _openMemberIndex == null ? _collapsedSheetSize : 1.0,
+                  snap: true,
+                  snapSizes: const [_collapsedSheetSize],
+                  builder: (context, scrollController) {
+                    return Container(
+                      decoration: const BoxDecoration(
+                        color: Colors.white,
+                        borderRadius:
+                        BorderRadius.vertical(top: Radius.circular(24)),
+                        boxShadow: [
+                          BoxShadow(color: Colors.black26, blurRadius: 12),
+                        ],
+                      ),
+                      child: ListView(
+                        controller: scrollController,
+                        padding: EdgeInsets.zero,
+                        physics: const ClampingScrollPhysics(),
+                        children: [
+                          Center(
+                            child: Container(
+                              width: 36,
+                              height: 4,
+                              margin: const EdgeInsets.only(top: 8, bottom: 8),
+                              decoration: BoxDecoration(
+                                color: Colors.black12,
+                                borderRadius: BorderRadius.circular(2),
+                              ),
+                            ),
+                          ),
+                          _buildMemberCardContent(),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ),
+              // Панель прижата к листу без зазора — выглядит как единый блок
+              _buildActionPanel(),
             ],
           ),
         ),
@@ -464,12 +862,8 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
             height: 36,
             alignment: Alignment.center,
             child: GestureDetector(
-              onTap: () {
-                _flyTo(member.point!);
-                setState(() {
-                  _selectedMemberIndex = _members.indexOf(member);
-                });
-              },
+              onTap: () =>
+                  _openMemberCard(_members.indexOf(member)),
               child: Container(
                 decoration: BoxDecoration(
                   color: Colors.white,
@@ -647,82 +1041,7 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
 
           _buildSosButton(),
 
-          Align(
-            alignment: Alignment.bottomCenter,
-            child: SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.only(left: 16, right: 16, bottom: 12),
-                child: Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(20),
-                    boxShadow: const [
-                      BoxShadow(color: Colors.black26, blurRadius: 12),
-                    ],
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: _buildActionButton(
-                          icon: Icons.notifications_active_rounded,
-                          label: 'Сигнал',
-                          onTap: () => _showStub('Громкий сигнал'),
-                        ),
-                      ),
-                      Expanded(
-                        child: _buildActionButton(
-                          icon: Icons.chat_bubble_outline_rounded,
-                          label: 'Чат',
-                          onTap: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => const FamilyChatScreen(),
-                              ),
-                            );
-                          },
-                        ),
-                      ),
-                      Expanded(
-                        child: _buildActionButton(
-                          icon: Icons.hearing_rounded,
-                          label: 'Слушать',
-                          isEnabled: _canListenAround,
-                          onTap: _canListenAround
-                              ? () => _showStub('Звук вокруг')
-                              : null,
-                        ),
-                      ),
-                      Expanded(
-                        child: _buildActionButton(
-                          icon: _isPlacingLabel
-                              ? Icons.location_on_rounded
-                              : Icons.location_on_outlined,
-                          label: _isPlacingLabel ? 'Ставим…' : 'Метка',
-                          isActive: _isPlacingLabel,
-                          onTap: _isPlacingLabel
-                              ? () {
-                            setState(() {
-                              _isPlacingLabel = false;
-                            });
-                          }
-                              : _startPlacingLabel,
-                        ),
-                      ),
-                      Expanded(
-                        child: _buildActionButton(
-                          icon: Icons.shield_outlined,
-                          label: 'Зона',
-                          onTap: () => _showStub('Создать безопасную зону'),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
+          _buildBottomArea(),
         ],
       ),
     );
@@ -732,17 +1051,7 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
     final isSelected = _selectedMemberIndex == index;
 
     return GestureDetector(
-      onTap: () {
-        if (!isSelected) {
-          final target = index == 0 ? _myLocation : member.point;
-          if (target != null) {
-            _flyTo(target);
-          }
-        }
-        setState(() {
-          _selectedMemberIndex = isSelected ? null : index;
-        });
-      },
+      onTap: () => _openMemberCard(index),
 
       child: Column(
         mainAxisSize: MainAxisSize.min,
