@@ -8,6 +8,7 @@ import 'notifications_screen.dart';
 import 'settings_screen.dart';
 
 import '../theme/app_colors.dart';
+import '../data/family_repository.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
 class FamilyCircleScreen extends StatefulWidget {
@@ -26,6 +27,8 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
 
   static const _labelPresets = ['Дом', 'Школа', 'Работа', 'Спортзал'];
 
+  final FamilyRepository _repository = FamilyRepository();
+
   final MapController _mapController = MapController();
 
   AnimationController? _flyController;
@@ -41,57 +44,17 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
 
   bool _isSheetExpanded = false;
 
-  final List<_Member> _members = const [
-    _Member(
-      name: 'Ты',
-      initials: 'Я',
-      isChild: false,
-      battery: 87,
-      address: 'Невский проспект, 28',
-      point: null,
-    ),
-    _Member(
-      name: 'Мама',
-      initials: 'М',
-      isChild: false,
-      battery: 68,
-      address: 'ул. Некрасова, 14',
-      point: LatLng(59.9343, 30.3351),
-    ),
-    _Member(
-      name: 'Папа',
-      initials: 'П',
-      isChild: false,
-      battery: 23,
-      address: 'Синоперская набережная, 72',
-      point: LatLng(59.9390, 30.3158),
-    ),
-    _Member(
-      name: 'Саша',
-      initials: 'С',
-      isChild: true,
-      battery: 41,
-      address: 'ул. Достоевского, 3',
-      point: LatLng(59.9410, 30.3300),
-    ),
-  ];
-
   int? _selectedMemberIndex;
 
   int? _openMemberIndex;
 
   int _unreadNotifications = 3;
 
-  final List<_CustomLabel> _customLabels = [];
-
   bool _isPlacingLabel = false;
-
-  _Member? get _selectedMember =>
-      _selectedMemberIndex == null ? null : _members[_selectedMemberIndex!];
 
   bool get _canListenAround =>
       _selectedMemberIndex != null &&
-          _members[_selectedMemberIndex!].isChild;
+          _repository.members[_selectedMemberIndex!].isChild;
 
   void _showStub(String action) {
     ScaffoldMessenger.of(context).showSnackBar(
@@ -123,18 +86,10 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
     });
     // Тап по аватару показывает только свёрнутую полоску с именем и адресом
     _collapseSheet();
-    final target = index == 0 ? _myLocation : _members[index].point;
+    final target = index == 0 ? _myLocation : _repository.members[index].point;
     if (target != null) {
       _flyTo(target);
     }
-  }
-
-  void _closeMemberCard() {
-    setState(() {
-      _openMemberIndex = null;
-      _isSheetExpanded = false;
-    });
-    _collapseSheet();
   }
 
   void _onSheetChanged() {
@@ -199,12 +154,7 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
 
   void _addLabelAt(LatLng point, String name) {
     setState(() {
-      _customLabels.add(
-        _CustomLabel(
-          name: name.isEmpty ? 'Метка' : name,
-          point: point,
-        ),
-      );
+      _repository.addLabel(name, point);
     });
   }
 
@@ -212,8 +162,10 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
     setState(() {
       _isPlacingLabel = true;
     });
+    // Подсказка показывается прямо в полоске листа, а не снекбаром
   }
 
+  // После выбора точки на карте спрашиваем название метки
   void _showLabelNameDialog(LatLng point) {
     setState(() {
       _isPlacingLabel = false;
@@ -276,8 +228,8 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
     );
   }
 
-  void _confirmRemoveLabel(int index) {
-    final label = _customLabels[index];
+  void _confirmRemoveLabel(String id) {
+    final label = _repository.labels.firstWhere((label) => label.id == id);
 
     showDialog<void>(
       context: context,
@@ -291,7 +243,9 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
           TextButton(
             onPressed: () {
               Navigator.of(dialogContext).pop();
-              _removeLabel(index);
+              setState(() {
+                _repository.removeLabel(id);
+              });
             },
             child: const Text(
               'Убрать',
@@ -301,12 +255,6 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
         ],
       ),
     );
-  }
-
-  void _removeLabel(int index) {
-    setState(() {
-      _customLabels.removeAt(index);
-    });
   }
 
   @override
@@ -598,7 +546,7 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
       );
     }
 
-    final member = _members[index];
+    final member = _repository.members[index];
     final isSelf = index == 0;
 
     // Свёрнутое состояние: аватар, имя, адрес и заряд справа
@@ -922,7 +870,7 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
           ),
         ),
 
-      for (final member in _members)
+      for (final member in _repository.members)
         if (member.point != null)
           Marker(
             point: member.point!,
@@ -930,8 +878,8 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
             height: 36,
             alignment: Alignment.center,
             child: GestureDetector(
-              onTap: () =>
-                  _openMemberCard(_members.indexOf(member)),
+              onTap: () => _openMemberCard(
+                  _repository.members.indexOf(member)),
               child: Container(
                 decoration: BoxDecoration(
                   color: Colors.white,
@@ -957,14 +905,14 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
             ),
           ),
 
-      for (final (index, label) in _customLabels.indexed)
+      for (final label in _repository.labels)
         Marker(
           point: label.point,
           width: 140,
           height: 56,
           alignment: Alignment.bottomCenter,
           child: GestureDetector(
-            onTap: () => _confirmRemoveLabel(index),
+            onTap: () => _confirmRemoveLabel(label.id),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -1039,7 +987,7 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                   urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                   userAgentPackageName: 'com.example.green_circle',
                 ),
-                MarkerLayer(markers: _memberMarkers)
+                MarkerLayer(markers: _memberMarkers),
               ],
             ),
 
@@ -1151,7 +1099,7 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    for (final (index, member) in _members.indexed)
+                    for (final (index, member) in _repository.members.indexed)
                       Padding(
                         padding: const EdgeInsets.only(bottom: 12),
                         child: _buildMemberAvatar(index, member),
@@ -1170,7 +1118,7 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
     );
   }
 
-  Widget _buildMemberAvatar(int index, _Member member) {
+  Widget _buildMemberAvatar(int index, Member member) {
     final isSelected = _selectedMemberIndex == index;
 
     return GestureDetector(
@@ -1228,32 +1176,4 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
       ),
     );
   }
-}
-
-class _Member {
-  const _Member({
-    required this.name,
-    required this.initials,
-    required this.isChild,
-    required this.battery,
-    required this.address,
-    required this.point,
-  });
-
-  final String name;
-  final String initials;
-  final bool isChild;
-  final int battery;
-  final String address;
-  final LatLng? point;
-}
-
-class _CustomLabel {
-  const _CustomLabel({
-    required this.name,
-    required this.point,
-  });
-
-  final String name;
-  final LatLng point;
 }
