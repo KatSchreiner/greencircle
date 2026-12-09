@@ -341,6 +341,68 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
     );
   }
 
+  Widget _buildSosButton() {
+    return Align(
+      alignment: Alignment.centerRight,
+      child: Padding(
+        padding: const EdgeInsets.only(right: 16),
+        child: SafeArea(
+          child: GestureDetector(
+            onTap: () => _confirmSos(),
+            child: Container(
+              width: 64,
+              height: 64,
+              decoration: BoxDecoration(
+                color: Colors.redAccent,
+                shape: BoxShape.circle,
+                border: Border.all(color: Colors.white, width: 3),
+                boxShadow: const [
+                  BoxShadow(color: Colors.black26, blurRadius: 10),
+                ],
+              ),
+              alignment: Alignment.center,
+              child: const Text(
+                'SOS',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _confirmSos() {
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Отправить SOS?'),
+        content: const Text(
+          'Близким придёт сигнал тревоги с твоей геопозицией',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Отмена'),
+          ),
+          TextButton(
+            onPressed: () {
+              Navigator.of(dialogContext).pop();
+              _showStub('SOS');
+            },
+            child: const Text(
+              'Отправить',
+              style: TextStyle(color: Colors.redAccent),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   List<Marker> get _memberMarkers {
     return [
@@ -585,6 +647,8 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
             ),
           ),
 
+          _buildSosButton(),
+
           Align(
             alignment: Alignment.bottomCenter,
             child: SafeArea(
@@ -613,14 +677,6 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                                 icon: Icons.notifications_active_rounded,
                                 label: 'Сигнал',
                                 onTap: () => _showStub('Громкий сигнал'),
-                              ),
-                            ),
-                            Expanded(
-                              child: _buildActionButton(
-                                icon: Icons.emergency_rounded,
-                                label: 'SOS',
-                                isDanger: true,
-                                onTap: () => _showStub('SOS'),
                               ),
                             ),
                             Expanded(
@@ -693,7 +749,6 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                                       : _startPlacingLabel,
                                 ),
                               ),
-
                               Expanded(
                                 child: _buildActionButton(
                                   icon: Icons.shield_outlined,
