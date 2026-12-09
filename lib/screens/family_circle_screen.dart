@@ -44,6 +44,10 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
 
   bool _isPanelExpanded = false;
 
+  final List<Marker> _customMarkers = [];
+
+  bool _isPlacingLabel = false;
+
   _Member? get _selectedMember =>
       _selectedMemberIndex == null ? null : _members[_selectedMemberIndex!];
 
@@ -83,6 +87,74 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
       );
     });
     controller.forward();
+  }
+
+  void _addLabelAt(LatLng point) {
+    setState(() {
+      _isPlacingLabel = false;
+      _customMarkers.add(
+        Marker(
+          point: point,
+          width: 32,
+          height: 48,
+          alignment: Alignment.bottomCenter,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 32,
+                height: 32,
+                decoration: BoxDecoration(
+                  color: Colors.redAccent,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: Colors.white, width: 2),
+                  boxShadow: const [
+                    BoxShadow(color: Colors.black26, blurRadius: 6),
+                  ],
+                ),
+                alignment: Alignment.center,
+                child: const Icon(
+                  Icons.location_on_rounded,
+                  size: 18,
+                  color: Colors.white,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(8),
+                  boxShadow: const [
+                    BoxShadow(color: Colors.black26, blurRadius: 4),
+                  ],
+                ),
+                child: const Text(
+                  'Метка',
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.primaryText,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    });
+  }
+
+  void _startPlacingLabel() {
+    setState(() {
+      _isPlacingLabel = true;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        duration: Duration(seconds: 2),
+        content: Text('Коснись карты, чтобы поставить метку'),
+      ),
+    );
   }
 
   @override
@@ -331,13 +403,18 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
               options: MapOptions(
                 initialCenter: _myLocation ?? _spbCenter,
                 initialZoom: _myLocation != null ? 16 : 13,
+                onTap: (tapPosition, point) {
+                  if (_isPlacingLabel) {
+                    _addLabelAt(point);
+                  }
+                },
               ),
               children: [
                 TileLayer(
                   urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                   userAgentPackageName: 'com.example.green_circle',
                 ),
-                MarkerLayer(markers: _memberMarkers),
+                MarkerLayer(markers: [..._memberMarkers, ..._customMarkers]),
               ],
             ),
 
@@ -556,7 +633,13 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                                 child: _buildActionButton(
                                   icon: Icons.location_on_outlined,
                                   label: 'Метка',
-                                  onTap: () => _showStub('Поставить метку на карте'),
+                                  onTap: _isPlacingLabel
+                                      ? () {
+                                    setState(() {
+                                      _isPlacingLabel = false;
+                                    });
+                                  }
+                                      : _startPlacingLabel,
                                 ),
                               ),
                               Expanded(
