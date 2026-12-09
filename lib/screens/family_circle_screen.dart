@@ -24,6 +24,8 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
   // Свернутый лист: чуть выше, чтобы аватар, имя и адрес были видны полностью
   static const double _collapsedSheetSize = 0.32;
 
+  static const _labelPresets = ['Дом', 'Школа', 'Работа', 'Спортзал'];
+
   final MapController _mapController = MapController();
 
   AnimationController? _flyController;
@@ -80,7 +82,7 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
 
   int _unreadNotifications = 3;
 
-  final List<Marker> _customMarkers = [];
+  final List<_CustomLabel> _customLabels = [];
 
   bool _isPlacingLabel = false;
 
@@ -195,63 +197,12 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
     controller.forward();
   }
 
-  void _addLabelAt(LatLng point) {
+  void _addLabelAt(LatLng point, String name) {
     setState(() {
-      _isPlacingLabel = false;
-
-      final index = _customMarkers.length;
-
-      _customMarkers.add(
-        Marker(
+      _customLabels.add(
+        _CustomLabel(
+          name: name.isEmpty ? 'Метка' : name,
           point: point,
-          width: 32,
-          height: 48,
-          alignment: Alignment.bottomCenter,
-          child: GestureDetector(
-            onTap: () => _confirmRemoveLabel(index),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 32,
-                  height: 32,
-                  decoration: BoxDecoration(
-                    color: Colors.redAccent,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: Colors.white, width: 2),
-                    boxShadow: const [
-                      BoxShadow(color: Colors.black26, blurRadius: 6),
-                    ],
-                  ),
-                  alignment: Alignment.center,
-                  child: const Icon(
-                    Icons.location_on_rounded,
-                    size: 18,
-                    color: Colors.white,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(8),
-                    boxShadow: const [
-                      BoxShadow(color: Colors.black26, blurRadius: 4),
-                    ],
-                  ),
-                  child: const Text(
-                    'Метка',
-                    style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.primaryText,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
         ),
       );
     });
@@ -261,14 +212,77 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
     setState(() {
       _isPlacingLabel = true;
     });
-    // Подсказка показывается прямо в полоске листа, а не снекбаром
   }
 
-  void _confirmRemoveLabel(int index) {
+  void _showLabelNameDialog(LatLng point) {
+    setState(() {
+      _isPlacingLabel = false;
+    });
+
+    final controller = TextEditingController();
+
     showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Убрать метку?'),
+        title: const Text('Название метки'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: controller,
+              autofocus: true,
+              maxLength: 24,
+              decoration: const InputDecoration(
+                hintText: 'Например: Дом',
+                counterText: '',
+              ),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final preset in _labelPresets)
+                  ActionChip(
+                    label: Text(preset),
+                    onPressed: () {
+                      controller.text = preset;
+                    },
+                  ),
+              ],
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Отмена'),
+          ),
+          TextButton(
+            onPressed: () {
+              Navigator.of(dialogContext).pop();
+              _addLabelAt(point, controller.text.trim());
+            },
+            child: const Text(
+              'Поставить',
+              style: TextStyle(
+                fontWeight: FontWeight.w600,
+                color: AppColors.primaryText,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _confirmRemoveLabel(int index) {
+    final label = _customLabels[index];
+
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('Убрать метку «${label.name}»?'),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(),
@@ -291,7 +305,7 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
 
   void _removeLabel(int index) {
     setState(() {
-      _customMarkers.removeAt(index);
+      _customLabels.removeAt(index);
     });
   }
 
@@ -942,6 +956,61 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
               ),
             ),
           ),
+
+      for (final (index, label) in _customLabels.indexed)
+        Marker(
+          point: label.point,
+          width: 140,
+          height: 56,
+          alignment: Alignment.bottomCenter,
+          child: GestureDetector(
+            onTap: () => _confirmRemoveLabel(index),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    color: Colors.redAccent,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.white, width: 2),
+                    boxShadow: const [
+                      BoxShadow(color: Colors.black26, blurRadius: 6),
+                    ],
+                  ),
+                  alignment: Alignment.center,
+                  child: const Icon(
+                    Icons.location_on_rounded,
+                    size: 18,
+                    color: Colors.white,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(8),
+                    boxShadow: const [
+                      BoxShadow(color: Colors.black26, blurRadius: 4),
+                    ],
+                  ),
+                  child: Text(
+                    label.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.primaryText,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
     ];
   }
 
@@ -961,7 +1030,7 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                 initialZoom: _myLocation != null ? 16 : 13,
                 onTap: (tapPosition, point) {
                   if (_isPlacingLabel) {
-                    _addLabelAt(point);
+                    _showLabelNameDialog(point);
                   }
                 },
               ),
@@ -970,7 +1039,7 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                   urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                   userAgentPackageName: 'com.example.green_circle',
                 ),
-                MarkerLayer(markers: [..._memberMarkers, ..._customMarkers]),
+                MarkerLayer(markers: _memberMarkers)
               ],
             ),
 
@@ -1177,4 +1246,14 @@ class _Member {
   final int battery;
   final String address;
   final LatLng? point;
+}
+
+class _CustomLabel {
+  const _CustomLabel({
+    required this.name,
+    required this.point,
+  });
+
+  final String name;
+  final LatLng point;
 }
