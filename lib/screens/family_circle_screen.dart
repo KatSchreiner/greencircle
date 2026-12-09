@@ -22,7 +22,6 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
     with TickerProviderStateMixin {
   static const _spbCenter = LatLng(59.9343, 30.3351);
 
-  // Свернутый лист: чуть выше, чтобы аватар, имя и адрес были видны полностью
   static const double _collapsedSheetSize = 0.32;
 
   static const _labelPresets = ['Дом', 'Школа', 'Работа', 'Спортзал'];
@@ -84,7 +83,6 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
       _openMemberIndex = index;
       _isSheetExpanded = false;
     });
-    // Тап по аватару показывает только свёрнутую полоску с именем и адресом
     _collapseSheet();
     final target = index == 0 ? _myLocation : _repository.members[index].point;
     if (target != null) {
@@ -162,10 +160,8 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
     setState(() {
       _isPlacingLabel = true;
     });
-    // Подсказка показывается прямо в полоске листа, а не снекбаром
   }
 
-  // После выбора точки на карте спрашиваем название метки
   void _showLabelNameDialog(LatLng point) {
     setState(() {
       _isPlacingLabel = false;
@@ -261,6 +257,11 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
   void initState() {
     super.initState();
     _sheetController.addListener(_onSheetChanged);
+    _repository.loadLabels().then((_) {
+      if (mounted) {
+        setState(() {});
+      }
+    });
     _initLocation();
   }
 
@@ -295,7 +296,6 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
     final hasPermission = permission == LocationPermission.whileInUse ||
         permission == LocationPermission.always;
 
-    // Мгновенный кэш: карта откроется уже на тебе, без прыжка
     if (hasPermission) {
       try {
         final last = await Geolocator.getLastKnownPosition();
@@ -314,7 +314,6 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
       }
     });
 
-    // Точный фикс в фоне: летим только если камера реально не там
     if (hasPermission) {
       try {
         final position = await Geolocator.getCurrentPosition(
@@ -481,7 +480,6 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
   Widget _buildMemberCardContent() {
     final index = _openMemberIndex;
 
-    // Режим постановки метки: подсказка вместо обычного содержимого полоски
     if (_isPlacingLabel) {
       return Container(
         margin: const EdgeInsets.fromLTRB(12, 4, 12, 20),
@@ -513,7 +511,6 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
       );
     }
 
-    // Никто не выбран: подсказка в свернутой полоске
     if (index == null) {
       return const Padding(
         padding: EdgeInsets.fromLTRB(16, 4, 16, 20),
