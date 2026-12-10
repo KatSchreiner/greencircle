@@ -1,10 +1,11 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class Member {
-  const Member({
+  Member({
     required this.id,
     required this.name,
     required this.initials,
@@ -20,7 +21,9 @@ class Member {
   final bool isChild;
   final int battery;
   final String address;
-  final LatLng? point;
+
+  // Не финальное: позиция мок-участников обновляется генератором движения
+  LatLng? point;
 }
 
 class SafeZone {
@@ -59,13 +62,13 @@ class SafeZone {
   );
 }
 
-/// Мок-реализация: участники — в памяти, зоны — в локальном хранилище.
-/// Когда появится бэкенд — сигнатуры методов останутся,
-/// поменяются только источники данных.
+/// Мок-реализация: участники — в памяти с генератором движения,
+/// зоны — в локальном хранилище. Когда появится бэкенд, мок-движение
+/// заменится подпиской на realtime-канал — интерфейс останется тем же.
 class FamilyRepository {
   static const _zonesKey = 'safe_zones';
 
-  final List<Member> _members = const [
+  final List<Member> _members = [
     Member(
       id: 'self',
       name: 'Ты',
@@ -105,6 +108,11 @@ class FamilyRepository {
   ];
 
   final List<SafeZone> _zones = [];
+
+  final Random _random = Random();
+
+  // Стартовые точки участников: от них отсчитываем допустимый «радиус гуляния»
+  final Map<String, LatLng> _anchors = {};
 
   int _nextZoneId = 0;
 
@@ -185,5 +193,38 @@ class FamilyRepository {
       _zonesKey,
       jsonEncode([for (final zone in _zones) zone.toJson()]),
     );
+  }
+
+  /// Один шаг мок-движения: каждый участник с геопозицией сдвигается
+  /// на 5–15 м в случайную сторону, но не дальше 300 м от своей
+  /// стартовой точки — «гуляет» вокруг района, а не уезжает в другой город.
+  void simulateMovement() {
+    for (final member in _members) {
+      final point = member.point;
+      if (point == null) {
+        continue;
+      }
+
+      final anchor = _anchors.putIfAbsent(member.id, () => point);
+
+      final angle = _random.nextDouble() * 2 * pi;
+      final step = 5.0 + _random.nextDouble() * 10.0;
+
+      final dLat = step / 111320.0 * cos(angle);
+      final dLng =
+          step / (111320.0 * cos(point.latitude * pi / 180)) * sin(angle);
+
+      final candidate = LatLng(point.latitude + dLat, point.longitude + dLng);
+
+      if (const Distance().as(LengthUnit.Meter, anchor, candidate) > 300) {
+        // Ушли слишком далеко — делаем шаг обратно к стартовой точке
+        member.point = LatLng(
+          point.latitude + (anchor.latitude - point.latitude) * 0.1,
+          point.longitude + (anchor.longitude - point.longitude) * 0.1,
+        );
+      } else {
+        member.point = candidate;
+      }
+    }
   }
 }

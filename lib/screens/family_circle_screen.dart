@@ -40,6 +40,7 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
   LatLng? _myLocation;
   StreamSubscription<Position>? _positionSubscription;
 
+  Timer? _movementTimer;
 
   int _myLocationPulse = 0;
 
@@ -416,6 +417,17 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
       }
     });
     _initLocation();
+
+    // Мок-движение участников: каждые 3 секунды небольшое смещение.
+    // Когда появится бэкенд — таймер заменится подпиской на realtime-канал.
+    _movementTimer = Timer.periodic(const Duration(seconds: 3), (_) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _repository.simulateMovement();
+      });
+    });
   }
 
   Future<void> _initLocation() async {
@@ -539,6 +551,7 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
 
   @override
   void dispose() {
+    _movementTimer?.cancel();
     _positionSubscription?.cancel();
     _sheetController.removeListener(_onSheetChanged);
     _sheetController.dispose();
