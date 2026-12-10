@@ -27,7 +27,15 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
   // Свернутый лист: чуть выше, чтобы аватар, имя и адрес были видны полностью
   static const double _collapsedSheetSize = 0.32;
 
-  static const _zonePresets = ['Дом', 'Школа', 'Работа', 'Спортзал'];
+  // Пресеты зон: название + рекомендованный радиус.
+  // Тап по пресету подставляет и то, и другое в диалог.
+  static const _zonePresets = [
+    (name: 'Дом', radiusMeters: 200),
+    (name: 'Школа', radiusMeters: 300),
+    (name: 'Работа', radiusMeters: 400),
+    (name: 'Спортзал', radiusMeters: 200),
+    (name: 'Магазин', radiusMeters: 100),
+  ];
 
   final FamilyRepository _repository = FamilyRepository();
 
@@ -213,6 +221,20 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
     ];
   }
 
+  // Человеко-понятная подсказка для радиуса зоны
+  String _radiusHint(int meters) {
+    if (meters <= 100) {
+      return 'Дом, двор или конкретное здание';
+    }
+    if (meters <= 300) {
+      return 'Двор с площадкой и парковкой';
+    }
+    if (meters <= 500) {
+      return 'Квартал вокруг места';
+    }
+    return 'Несколько кварталов — широкая зона';
+  }
+
   // После выбора точки на карте спрашиваем название и радиус новой зоны
   void _showZoneDialog(LatLng point) {
     setState(() {
@@ -220,7 +242,7 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
     });
 
     final nameController = TextEditingController();
-    var radius = 300.0;
+    var radius = 200.0;
 
     showDialog<void>(
       context: context,
@@ -245,9 +267,12 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                 children: [
                   for (final preset in _zonePresets)
                     ActionChip(
-                      label: Text(preset),
+                      label: Text(preset.name),
                       onPressed: () {
-                        nameController.text = preset;
+                        setDialogState(() {
+                          nameController.text = preset.name;
+                          radius = preset.radiusMeters.toDouble();
+                        });
                       },
                     ),
                 ],
@@ -271,6 +296,13 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                     radius = value;
                   });
                 },
+              ),
+              Text(
+                _radiusHint(radius.round()),
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: Colors.black45,
+                ),
               ),
             ],
           ),
@@ -331,6 +363,23 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                 ),
               ),
               const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final preset in _zonePresets)
+                    ActionChip(
+                      label: Text(preset.name),
+                      onPressed: () {
+                        setDialogState(() {
+                          nameController.text = preset.name;
+                          radius = preset.radiusMeters.toDouble();
+                        });
+                      },
+                    ),
+                ],
+              ),
+              const SizedBox(height: 8),
               Text(
                 'Радиус: ${radius.round()} м',
                 style: const TextStyle(
@@ -349,6 +398,13 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                     radius = value;
                   });
                 },
+              ),
+              Text(
+                _radiusHint(radius.round()),
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: Colors.black45,
+                ),
               ),
             ],
           ),
