@@ -85,6 +85,20 @@ class HistoryPoint {
   );
 }
 
+class Stay {
+  const Stay({
+    required this.start,
+    required this.end,
+    required this.point,
+    required this.zoneName,
+  });
+
+  final DateTime start;
+  final DateTime end;
+  final LatLng point;
+  final String zoneName;
+}
+
 /// Мок-реализация: участники — в памяти с генератором движения,
 /// зоны и история своих перемещений — в локальном хранилище.
 /// Когда появится бэкенд, мок-движение заменится подпиской
@@ -208,13 +222,18 @@ class FamilyRepository {
 
   /// Обновляет название и радиус зоны. Центр не меняется —
   /// чтобы передвинуть зону, проще удалить и создать заново.
-  SafeZone updateZone(String id, {String? name, int? radiusMeters}) {
+  SafeZone updateZone(
+      String id, {
+        String? name,
+        int? radiusMeters,
+        LatLng? center,
+      }) {
     final index = _zones.indexWhere((zone) => zone.id == id);
     final old = _zones[index];
 
     final updated = SafeZone(
       id: old.id,
-      center: old.center,
+      center: center ?? old.center,
       name: (name == null || name.isEmpty) ? old.name : name,
       radiusMeters: radiusMeters ?? old.radiusMeters,
     );
@@ -301,4 +320,58 @@ class FamilyRepository {
       }
     }
   }
+
+  /// Название зоны, содержащей точку, или «в пути».
+  String zoneNameFor(LatLng point) {
+    for (final zone in _zones) {
+      if (zone.contains(point)) {
+        return zone.name;
+      }
+    }
+    return 'в пути';
+  }
+
+  /// Группирует точки дня в «пребывания»: подряд идущие точки
+  /// не дальше 100 м друг от друга, стояние от 5 минут.
+  /// Короткие проходы между ними в список не попадают.
+  List<Stay> staysForDay(DateTime day) {
+    final points = historyForDay(day);
+
+    final stays = <Stay>[];
+    var segmentStart = 0;
+
+    for (var i = 1; i <= points.length; i++) {
+      final isBoundary = i == points.length ||
+          const Distance().as(
+            LengthUnit.Meter,
+            points[i - 1].point,
+            points[i].point,
+          ) >
+              100;
+
+      if (!isBoundary) {
+        continue;
+      }
+
+      final segment = points.sublist(segmentStart, i);
+      final duration =
+      segment.last.timestamp.difference(segment.first.timestamp);
+
+      if (duration >= const Duration(minutes: 5)) {
+        final center = segment[segment.length ~/ 2].point;
+
+        stays.add(Stay(
+          start: segment.first.timestamp,
+          end: segment.last.timestamp,
+          point: center,
+          zoneName: zoneNameFor(center),
+        ));
+      }
+
+      segmentStart = i;
+    }
+
+    return stays;
+  }
+
 }

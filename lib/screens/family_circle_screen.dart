@@ -56,6 +56,8 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
   int _unreadNotifications = 3;
 
   bool _isPlacingZone = false;
+  // Режим передвижения центра: id зоны, которую переносим
+  String? _movingZoneId;
 
   final Set<String> _insideZoneIds = {};
 
@@ -342,6 +344,22 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                 style: TextStyle(color: Colors.redAccent),
               ),
             ),
+
+            TextButton(
+              onPressed: () {
+                Navigator.of(dialogContext).pop();
+                setState(() {
+                  _movingZoneId = id;
+                });
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Коснись карты, чтобы перенести центр зоны'),
+                  ),
+                );
+              },
+              child: const Text('Передвинуть'),
+            ),
+
             TextButton(
               onPressed: () {
                 Navigator.of(dialogContext).pop();
@@ -644,20 +662,29 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
               onTap: _canListenAround ? () => _showStub('Звук вокруг') : null,
             ),
           ),
+
           Expanded(
             child: _buildActionButton(
-              icon: _isPlacingZone ? Icons.shield : Icons.shield_outlined,
-              label: _isPlacingZone ? 'Выбери точку…' : 'Зона',
-              isActive: _isPlacingZone,
-              onTap: _isPlacingZone
+              icon: _isPlacingZone || _movingZoneId != null
+                  ? Icons.shield
+                  : Icons.shield_outlined,
+              label: _isPlacingZone
+                  ? 'Выбери точку…'
+                  : _movingZoneId != null
+                  ? 'Переноси…'
+                  : 'Зона',
+              isActive: _isPlacingZone || _movingZoneId != null,
+              onTap: _isPlacingZone || _movingZoneId != null
                   ? () {
                 setState(() {
                   _isPlacingZone = false;
+                  _movingZoneId = null;
                 });
               }
                   : _startPlacingZone,
             ),
           ),
+
         ],
       ),
     );
@@ -875,6 +902,7 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
   }
 
   Widget _buildSelfHistory() {
+    final stays = _repository.staysForDay(DateTime.now());
     final points = _repository.historyForDay(DateTime.now());
 
     // Пока точек нет — просто подсказка вместо карты
@@ -985,6 +1013,47 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
             ),
           ),
           const SizedBox(height: 8),
+
+          const SizedBox(height: 8),
+          if (stays.isNotEmpty) ...[
+            const Text(
+              'Побывал',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: AppColors.primaryText,
+              ),
+            ),
+            const SizedBox(height: 4),
+            for (final stay in stays)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Row(
+                  children: [
+                    Text(
+                      '${_formatTime(stay.start)}–${_formatTime(stay.end)}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.primaryText,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        stay.zoneName,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: Colors.black45,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+          const SizedBox(height: 4),
           Text(
             '${points.length} точек за сегодня, $timeRange',
             style: const TextStyle(
@@ -992,6 +1061,7 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
               color: Colors.black45,
             ),
           ),
+
         ],
       ),
     );
@@ -1288,10 +1358,22 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                 initialCenter: _myLocation ?? _spbCenter,
                 initialZoom: _myLocation != null ? 16 : 13,
                 onTap: (tapPosition, point) {
-                  if (_isPlacingZone) {
+                  if (_movingZoneId != null) {
+                    setState(() {
+                      _repository.updateZone(
+                        _movingZoneId!,
+                        center: point,
+                      );
+                      _movingZoneId = null;
+                    });
+                    // Радиус не менялся, но центр уехал —
+                    // проверим, не оказались ли мы теперь внутри
+                    _checkZones(_myLocation);
+                  } else if (_isPlacingZone) {
                     _showZoneDialog(point);
                   }
                 },
+
               ),
               children: [
                 TileLayer(
@@ -1305,9 +1387,14 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                         point: zone.center,
                         radius: zone.radiusMeters.toDouble(),
                         useRadiusInMeter: true,
-                        color: AppColors.mint.withValues(alpha: 0.15),
-                        borderColor: AppColors.mint.withValues(alpha: 0.6),
-                        borderStrokeWidth: 2,
+                        color: _insideZoneIds.contains(zone.id)
+                            ? AppColors.mint.withValues(alpha: 0.30)
+                            : AppColors.mint.withValues(alpha: 0.15),
+                        borderColor: _insideZoneIds.contains(zone.id)
+                            ? AppColors.mint
+                            : AppColors.mint.withValues(alpha: 0.6),
+                        borderStrokeWidth:
+                        _insideZoneIds.contains(zone.id) ? 4 : 2,
                       ),
                   ],
                 ),
