@@ -5,9 +5,9 @@ import 'package:latlong2/latlong.dart';
 import 'package:geolocator/geolocator.dart';
 
 import 'family_chat_screen.dart';
-import 'location_history_screen.dart';
 import 'notifications_screen.dart';
 import 'settings_screen.dart';
+import 'location_history_screen.dart';
 
 import '../theme/app_colors.dart';
 import '../data/family_repository.dart';
@@ -39,6 +39,7 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
   DraggableScrollableController();
 
   LatLng? _myLocation;
+
   StreamSubscription<Position>? _positionSubscription;
 
   Timer? _movementTimer;
@@ -56,9 +57,11 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
   int _unreadNotifications = 3;
 
   bool _isPlacingZone = false;
+
   // Режим передвижения центра: id зоны, которую переносим
   String? _movingZoneId;
 
+  // В каких зонах сейчас находится пользователь — по последней известной позиции
   final Set<String> _insideZoneIds = {};
 
   bool get _canListenAround =>
@@ -93,6 +96,7 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
       _openMemberIndex = index;
       _isSheetExpanded = false;
     });
+    // Тап по аватару показывает только свёрнутую полоску с именем и адресом
     _collapseSheet();
     final target = index == 0 ? _myLocation : _repository.members[index].point;
     if (target != null) {
@@ -116,9 +120,7 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
       mainAxisSize: MainAxisSize.min,
       children: [
         Icon(
-          isLow
-              ? Icons.battery_alert_rounded
-              : Icons.battery_5_bar_rounded,
+          isLow ? Icons.battery_alert_rounded : Icons.battery_5_bar_rounded,
           size: 20,
           color: isLow ? Colors.redAccent : Colors.black45,
         ),
@@ -164,9 +166,11 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
     setState(() {
       _isPlacingZone = true;
     });
+    // Подсказка показывается прямо в полоске листа
   }
 
-
+  // Проверяет, вошёл или вышел ли пользователь из зон.
+  // Уведомления участникам — заглушка до бэкенда: локально только себе.
   void _checkZones(LatLng? point) {
     if (point == null) {
       return;
@@ -198,6 +202,18 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
       ..addAll(insideNow);
   }
 
+  // Кто сейчас внутри зоны: свои пины участника + твоя живая позиция.
+  // Считается на лету: участников и зон мало, пересчёт дешёвый.
+  List<Member> _membersInZone(SafeZone zone) {
+    return [
+      if (_myLocation != null && zone.contains(_myLocation!))
+        _repository.members.first,
+      for (final member in _repository.members.skip(1))
+        if (member.point != null && zone.contains(member.point!)) member,
+    ];
+  }
+
+  // После выбора точки на карте спрашиваем название и радиус новой зоны
   void _showZoneDialog(LatLng point) {
     setState(() {
       _isPlacingZone = false;
@@ -273,6 +289,7 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                     radius.round(),
                   );
                 });
+                // Свежая позиция есть — сразу проверим, внутри ли мы
                 _checkZones(_myLocation);
               },
               child: const Text(
@@ -289,6 +306,8 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
     );
   }
 
+  // Тап по пину зоны: редактирование названия, радиуса,
+  // передвижение центра или удаление
   void _showZoneEditDialog(String id) {
     final zone = _repository.zones.firstWhere((zone) => zone.id == id);
 
@@ -344,7 +363,6 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                 style: TextStyle(color: Colors.redAccent),
               ),
             ),
-
             TextButton(
               onPressed: () {
                 Navigator.of(dialogContext).pop();
@@ -359,7 +377,6 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
               },
               child: const Text('Передвинуть'),
             ),
-
             TextButton(
               onPressed: () {
                 Navigator.of(dialogContext).pop();
@@ -457,7 +474,8 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-              content: Text('Геолокация запрещена навсегда — включи её в настройках приложения'),
+              content: Text(
+                  'Геолокация запрещена навсегда — включи её в настройках приложения'),
             ),
           );
         }
@@ -497,7 +515,8 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
     if (hasPermission) {
       try {
         final position = await Geolocator.getCurrentPosition(
-          locationSettings: const LocationSettings(accuracy: LocationAccuracy.high),
+          locationSettings:
+          const LocationSettings(accuracy: LocationAccuracy.high),
         );
         final point = LatLng(position.latitude, position.longitude);
 
@@ -528,9 +547,12 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
         }
       }
     }
-      _startPositionStream(hasPermission);
+
+    _startPositionStream(hasPermission);
   }
 
+  // Живая позиция: пин обновляется по мере движения,
+  // зоны проверяются на каждый апдейт.
   void _startPositionStream(bool hasPermission) {
     if (!hasPermission) {
       return;
@@ -541,7 +563,7 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
     _positionSubscription = Geolocator.getPositionStream(
       locationSettings: const LocationSettings(
         accuracy: LocationAccuracy.high,
-        distanceFilter: 10,
+        distanceFilter: 10, // обновление каждые 10 метров движения
       ),
     ).listen((position) {
       final point = LatLng(position.latitude, position.longitude);
@@ -555,10 +577,11 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
       });
 
       _checkZones(point);
+
+      // Каждая точка стрима — запись в историю своих перемещений
       _repository.addHistoryPoint(point);
     });
   }
-
 
   @override
   void dispose() {
@@ -662,7 +685,6 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
               onTap: _canListenAround ? () => _showStub('Звук вокруг') : null,
             ),
           ),
-
           Expanded(
             child: _buildActionButton(
               icon: _isPlacingZone || _movingZoneId != null
@@ -684,7 +706,6 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                   : _startPlacingZone,
             ),
           ),
-
         ],
       ),
     );
@@ -693,6 +714,7 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
   Widget _buildMemberCardContent() {
     final index = _openMemberIndex;
 
+    // Режим постановки зоны: подсказка вместо обычного содержимого полоски
     if (_isPlacingZone) {
       return Container(
         margin: const EdgeInsets.fromLTRB(12, 4, 12, 20),
@@ -724,6 +746,7 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
       );
     }
 
+    // Никто не выбран: подсказка в свернутой полоске
     if (index == null) {
       return const Padding(
         padding: EdgeInsets.fromLTRB(16, 4, 16, 20),
@@ -759,6 +782,7 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
     final member = _repository.members[index];
     final isSelf = index == 0;
 
+    // Свёрнутое состояние: аватар, имя, адрес и заряд справа
     if (!_isSheetExpanded) {
       return GestureDetector(
         onTap: _expandSheet,
@@ -820,6 +844,7 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
       );
     }
 
+    // Развёрнутая карточка: заряд в правом углу шапки, без крестика
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
       child: Column(
@@ -895,15 +920,15 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                 ),
               ),
             ),
-
         ],
       ),
     );
   }
 
   Widget _buildSelfHistory() {
-    final stays = _repository.staysForDay(DateTime.now());
     final points = _repository.historyForDay(DateTime.now());
+
+    final stays = _repository.staysForDay(DateTime.now());
 
     // Пока точек нет — просто подсказка вместо карты
     if (points.isEmpty) {
@@ -951,12 +976,16 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                   options: MapOptions(
                     initialCenter: polylinePoints.last,
                     initialZoom: 15,
+                    // Несколько точек — подгоняем камеру под весь маршрут
                     initialCameraFit: polylinePoints.length > 1
                         ? CameraFit.bounds(
                       bounds: LatLngBounds.fromPoints(polylinePoints),
                       padding: const EdgeInsets.all(24),
                     )
                         : null,
+                    // Панорамирование и зум отключены: мини-карта не должна
+                    // перехватывать жесты у тянущегося листа.
+                    // Тап по карте открывает полный экран истории.
                     interactionOptions: const InteractionOptions(
                       flags: InteractiveFlag.none,
                     ),
@@ -971,7 +1000,6 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                       );
                     },
                   ),
-
                   children: [
                     TileLayer(
                       urlTemplate:
@@ -1012,8 +1040,6 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
               ),
             ),
           ),
-          const SizedBox(height: 8),
-
           const SizedBox(height: 8),
           if (stays.isNotEmpty) ...[
             const Text(
@@ -1061,7 +1087,6 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
               color: Colors.black45,
             ),
           ),
-
         ],
       ),
     );
@@ -1073,7 +1098,6 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
     return '$hour:$minute';
   }
 
-
   Widget _buildBottomArea() {
     return Align(
       alignment: Alignment.bottomCenter,
@@ -1083,12 +1107,14 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              // Тянущийся лист: полоска с именем и адресом <-> карточка участника
               SizedBox(
                 height: 280,
                 child: DraggableScrollableSheet(
                   controller: _sheetController,
                   initialChildSize: _collapsedSheetSize,
                   minChildSize: _collapsedSheetSize,
+                  // Без выбранного участника лист не тянется вверх
                   maxChildSize:
                   _openMemberIndex == null ? _collapsedSheetSize : 1.0,
                   snap: true,
@@ -1126,6 +1152,7 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                   },
                 ),
               ),
+              // Панель прижата к листу без зазора — выглядит как единый блок
               _buildActionPanel(),
             ],
           ),
@@ -1259,8 +1286,8 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
             height: 36,
             alignment: Alignment.center,
             child: GestureDetector(
-              onTap: () => _openMemberCard(
-                  _repository.members.indexOf(member)),
+              onTap: () =>
+                  _openMemberCard(_repository.members.indexOf(member)),
               child: Container(
                 decoration: BoxDecoration(
                   color: Colors.white,
@@ -1286,6 +1313,8 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
             ),
           ),
 
+      // Пины зон: тап открывает редактирование названия, радиуса,
+      // перенос центра и удаление
       for (final zone in _repository.zones)
         Marker(
           point: zone.center,
@@ -1297,27 +1326,65 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Container(
-                  width: 32,
-                  height: 32,
-                  decoration: BoxDecoration(
-                    color: AppColors.primaryText,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: Colors.white, width: 2),
-                    boxShadow: const [
-                      BoxShadow(color: Colors.black26, blurRadius: 6),
-                    ],
-                  ),
-                  alignment: Alignment.center,
-                  child: const Icon(
-                    Icons.shield_outlined,
-                    size: 18,
-                    color: Colors.white,
-                  ),
+                Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Container(
+                      width: 32,
+                      height: 32,
+                      decoration: BoxDecoration(
+                        color: AppColors.primaryText,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Colors.white, width: 2),
+                        boxShadow: const [
+                          BoxShadow(color: Colors.black26, blurRadius: 6),
+                        ],
+                      ),
+                      alignment: Alignment.center,
+                      child: const Icon(
+                        Icons.shield_outlined,
+                        size: 18,
+                        color: Colors.white,
+                      ),
+                    ),
+                    // Бейдж с инициалами тех, кто внутри зоны
+                    if (_membersInZone(zone).isNotEmpty)
+                      Positioned(
+                        right: -6,
+                        top: -6,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 5,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.mint,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: Colors.white, width: 1),
+                            boxShadow: const [
+                              BoxShadow(color: Colors.black26, blurRadius: 4),
+                            ],
+                          ),
+                          child: Text(
+                            _membersInZone(zone)
+                                .map((member) => member.initials)
+                                .join(''),
+                            style: const TextStyle(
+                              fontSize: 9,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.primaryText,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
                 const SizedBox(height: 2),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
                   decoration: BoxDecoration(
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(8),
@@ -1342,7 +1409,6 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
         ),
     ];
   }
-
 
   @override
   Widget build(BuildContext context) {
@@ -1373,7 +1439,6 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                     _showZoneDialog(point);
                   }
                 },
-
               ),
               children: [
                 TileLayer(
@@ -1387,14 +1452,14 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                         point: zone.center,
                         radius: zone.radiusMeters.toDouble(),
                         useRadiusInMeter: true,
-                        color: _insideZoneIds.contains(zone.id)
+                        color: _membersInZone(zone).isNotEmpty
                             ? AppColors.mint.withValues(alpha: 0.30)
                             : AppColors.mint.withValues(alpha: 0.15),
-                        borderColor: _insideZoneIds.contains(zone.id)
+                        borderColor: _membersInZone(zone).isNotEmpty
                             ? AppColors.mint
                             : AppColors.mint.withValues(alpha: 0.6),
                         borderStrokeWidth:
-                        _insideZoneIds.contains(zone.id) ? 4 : 2,
+                        _membersInZone(zone).isNotEmpty ? 4 : 2,
                       ),
                   ],
                 ),

@@ -22,6 +22,7 @@ class Member {
   final int battery;
   final String address;
 
+  // Не финальное: позиция мок-участников обновляется генератором движения
   LatLng? point;
 }
 
@@ -107,6 +108,7 @@ class FamilyRepository {
   static const _zonesKey = 'safe_zones';
   static const _historyKey = 'location_history';
 
+  // Храним ограниченную историю, чтобы файл не рос бесконечно
   static const _historyLimit = 500;
 
   final List<Member> _members = [
@@ -154,6 +156,7 @@ class FamilyRepository {
 
   final Random _random = Random();
 
+  // Стартовые точки участников: от них отсчитываем допустимый «радиус гуляния»
   final Map<String, LatLng> _anchors = {};
 
   int _nextZoneId = 0;
@@ -187,6 +190,7 @@ class FamilyRepository {
         });
         _nextZoneId = maxId + 1;
       } catch (_) {
+        // Повреждённые данные игнорируем и начинаем с пустого списка
         _zones.clear();
       }
     }
@@ -220,8 +224,7 @@ class FamilyRepository {
     return zone;
   }
 
-  /// Обновляет название и радиус зоны. Центр не меняется —
-  /// чтобы передвинуть зону, проще удалить и создать заново.
+  /// Обновляет название, радиус и при необходимости центр зоны.
   SafeZone updateZone(
       String id, {
         String? name,
@@ -280,47 +283,6 @@ class FamilyRepository {
     ];
   }
 
-  Future<void> _saveHistory() async {
-    final prefs = await SharedPreferences.getInstance();
-
-    await prefs.setString(
-      _historyKey,
-      jsonEncode([for (final item in _history) item.toJson()]),
-    );
-  }
-
-  /// Один шаг мок-движения: каждый участник с геопозицией сдвигается
-  /// на 5–15 м в случайную сторону, но не дальше 300 м от своей
-  /// стартовой точки — «гуляет» вокруг района, а не уезжает в другой город.
-  void simulateMovement() {
-    for (final member in _members) {
-      final point = member.point;
-      if (point == null) {
-        continue;
-      }
-
-      final anchor = _anchors.putIfAbsent(member.id, () => point);
-
-      final angle = _random.nextDouble() * 2 * pi;
-      final step = 5.0 + _random.nextDouble() * 10.0;
-
-      final dLat = step / 111320.0 * cos(angle);
-      final dLng =
-          step / (111320.0 * cos(point.latitude * pi / 180)) * sin(angle);
-
-      final candidate = LatLng(point.latitude + dLat, point.longitude + dLng);
-
-      if (const Distance().as(LengthUnit.Meter, anchor, candidate) > 300) {
-        member.point = LatLng(
-          point.latitude + (anchor.latitude - point.latitude) * 0.1,
-          point.longitude + (anchor.longitude - point.longitude) * 0.1,
-        );
-      } else {
-        member.point = candidate;
-      }
-    }
-  }
-
   /// Название зоны, содержащей точку, или «в пути».
   String zoneNameFor(LatLng point) {
     for (final zone in _zones) {
@@ -374,4 +336,45 @@ class FamilyRepository {
     return stays;
   }
 
+  Future<void> _saveHistory() async {
+    final prefs = await SharedPreferences.getInstance();
+
+    await prefs.setString(
+      _historyKey,
+      jsonEncode([for (final item in _history) item.toJson()]),
+    );
+  }
+
+  /// Один шаг мок-движения: каждый участник с геопозицией сдвигается
+  /// на 5–15 м в случайную сторону, но не дальше 300 м от своей
+  /// стартовой точки — «гуляет» вокруг района, а не уезжает в другой город.
+  void simulateMovement() {
+    for (final member in _members) {
+      final point = member.point;
+      if (point == null) {
+        continue;
+      }
+
+      final anchor = _anchors.putIfAbsent(member.id, () => point);
+
+      final angle = _random.nextDouble() * 2 * pi;
+      final step = 5.0 + _random.nextDouble() * 10.0;
+
+      final dLat = step / 111320.0 * cos(angle);
+      final dLng =
+          step / (111320.0 * cos(point.latitude * pi / 180)) * sin(angle);
+
+      final candidate = LatLng(point.latitude + dLat, point.longitude + dLng);
+
+      if (const Distance().as(LengthUnit.Meter, anchor, candidate) > 300) {
+        // Ушли слишком далеко — делаем шаг обратно к стартовой точке
+        member.point = LatLng(
+          point.latitude + (anchor.latitude - point.latitude) * 0.1,
+          point.longitude + (anchor.longitude - point.longitude) * 0.1,
+        );
+      } else {
+        member.point = candidate;
+      }
+    }
+  }
 }
