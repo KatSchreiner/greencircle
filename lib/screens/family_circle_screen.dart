@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
@@ -37,6 +38,8 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
   DraggableScrollableController();
 
   LatLng? _myLocation;
+  StreamSubscription<Position>? _positionSubscription;
+
 
   int _myLocationPulse = 0;
 
@@ -501,10 +504,42 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
         }
       }
     }
+      _startPositionStream(hasPermission);
   }
+
+  // Живая позиция: пин обновляется по мере движения,
+  // зоны проверяются на каждый апдейт.
+  void _startPositionStream(bool hasPermission) {
+    if (!hasPermission) {
+      return;
+    }
+
+    _positionSubscription?.cancel();
+
+    _positionSubscription = Geolocator.getPositionStream(
+      locationSettings: const LocationSettings(
+        accuracy: LocationAccuracy.high,
+        distanceFilter: 10, // обновление каждые 10 метров движения
+      ),
+    ).listen((position) {
+      final point = LatLng(position.latitude, position.longitude);
+
+      if (!mounted) {
+        return;
+      }
+
+      setState(() {
+        _myLocation = point;
+      });
+
+      _checkZones(point);
+    });
+  }
+
 
   @override
   void dispose() {
+    _positionSubscription?.cancel();
     _sheetController.removeListener(_onSheetChanged);
     _sheetController.dispose();
     _flyController?.dispose();
