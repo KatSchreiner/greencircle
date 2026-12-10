@@ -23,39 +23,47 @@ class Member {
   final LatLng? point;
 }
 
-class CustomLabel {
-  const CustomLabel({
+class SafeZone {
+  const SafeZone({
     required this.id,
     required this.name,
-    required this.point,
+    required this.center,
+    required this.radiusMeters,
   });
 
   final String id;
   final String name;
-  final LatLng point;
+  final LatLng center;
+  final int radiusMeters;
+
+  bool contains(LatLng point) {
+    return const Distance().as(LengthUnit.Meter, center, point) <= radiusMeters;
+  }
 
   Map<String, dynamic> toJson() => {
     'id': id,
     'name': name,
-    'lat': point.latitude,
-    'lng': point.longitude,
+    'lat': center.latitude,
+    'lng': center.longitude,
+    'radius': radiusMeters,
   };
 
-  factory CustomLabel.fromJson(Map<String, dynamic> json) => CustomLabel(
+  factory SafeZone.fromJson(Map<String, dynamic> json) => SafeZone(
     id: json['id'] as String,
     name: json['name'] as String,
-    point: LatLng(
+    center: LatLng(
       (json['lat'] as num).toDouble(),
       (json['lng'] as num).toDouble(),
     ),
+    radiusMeters: (json['radius'] as num).toInt(),
   );
 }
 
-/// Мок-реализация: участники — в памяти, метки — в локальном хранилище.
+/// Мок-реализация: участники — в памяти, зоны — в локальном хранилище.
 /// Когда появится бэкенд — сигнатуры методов останутся,
 /// поменяются только источники данных.
 class FamilyRepository {
-  static const _labelsKey = 'custom_labels';
+  static const _zonesKey = 'safe_zones';
 
   final List<Member> _members = const [
     Member(
@@ -96,20 +104,19 @@ class FamilyRepository {
     ),
   ];
 
-  final List<CustomLabel> _labels = [];
+  final List<SafeZone> _zones = [];
+
+  int _nextZoneId = 0;
 
   List<Member> get members => List.unmodifiable(_members);
 
-  List<CustomLabel> get labels => List.unmodifiable(_labels);
+  List<SafeZone> get zones => List.unmodifiable(_zones);
 
-  int _nextLabelId = 0;
-
-  /// Загружает сохранённые метки. Вызвать один раз при старте экрана,
-  /// до первого кадра с картой.
-  Future<void> loadLabels() async {
+  /// Загружает сохранённые зоны. Вызвать один раз при старте экрана.
+  Future<void> load() async {
     final prefs = await SharedPreferences.getInstance();
 
-    final raw = prefs.getString(_labelsKey);
+    final raw = prefs.getString(_zonesKey);
     if (raw == null) {
       return;
     }
@@ -117,48 +124,48 @@ class FamilyRepository {
     try {
       final list = jsonDecode(raw) as List<dynamic>;
 
-      _labels
+      _zones
         ..clear()
         ..addAll([
           for (final item in list)
-            CustomLabel.fromJson(item as Map<String, dynamic>),
+            SafeZone.fromJson(item as Map<String, dynamic>),
         ]);
 
-      // Продолжаем нумерацию id, чтобы не было коллизий
-      final maxId = _labels.fold(0, (acc, label) {
-        final match = RegExp(r'(\d+)$').firstMatch(label.id);
+      final maxId = _zones.fold(0, (acc, zone) {
+        final match = RegExp(r'(\d+)$').firstMatch(zone.id);
         final value = match == null ? 0 : int.parse(match.group(1)!);
         return value > acc ? value : acc;
       });
-      _nextLabelId = maxId + 1;
+      _nextZoneId = maxId + 1;
     } catch (_) {
       // Повреждённые данные игнорируем и начинаем с пустого списка
-      _labels.clear();
+      _zones.clear();
     }
   }
 
-  CustomLabel addLabel(String name, LatLng point) {
-    final label = CustomLabel(
-      id: 'label_${_nextLabelId++}',
-      name: name.isEmpty ? 'Метка' : name,
-      point: point,
+  SafeZone addZone(String name, LatLng center, int radiusMeters) {
+    final zone = SafeZone(
+      id: 'zone_${_nextZoneId++}',
+      name: name.isEmpty ? 'Зона' : name,
+      center: center,
+      radiusMeters: radiusMeters,
     );
-    _labels.add(label);
-    _saveLabels();
-    return label;
+    _zones.add(zone);
+    _saveZones();
+    return zone;
   }
 
-  void removeLabel(String id) {
-    _labels.removeWhere((label) => label.id == id);
-    _saveLabels();
+  void removeZone(String id) {
+    _zones.removeWhere((zone) => zone.id == id);
+    _saveZones();
   }
 
-  Future<void> _saveLabels() async {
+  Future<void> _saveZones() async {
     final prefs = await SharedPreferences.getInstance();
 
     await prefs.setString(
-      _labelsKey,
-      jsonEncode([for (final label in _labels) label.toJson()]),
+      _zonesKey,
+      jsonEncode([for (final zone in _zones) zone.toJson()]),
     );
   }
 }
