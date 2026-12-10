@@ -22,7 +22,6 @@ class Member {
   final int battery;
   final String address;
 
-  // Не финальное: позиция мок-участников обновляется генератором движения
   LatLng? point;
 }
 
@@ -62,11 +61,39 @@ class SafeZone {
   );
 }
 
+class HistoryPoint {
+  const HistoryPoint({
+    required this.point,
+    required this.timestamp,
+  });
+
+  final LatLng point;
+  final DateTime timestamp;
+
+  Map<String, dynamic> toJson() => {
+    'lat': point.latitude,
+    'lng': point.longitude,
+    'ts': timestamp.millisecondsSinceEpoch,
+  };
+
+  factory HistoryPoint.fromJson(Map<String, dynamic> json) => HistoryPoint(
+    point: LatLng(
+      (json['lat'] as num).toDouble(),
+      (json['lng'] as num).toDouble(),
+    ),
+    timestamp: DateTime.fromMillisecondsSinceEpoch(json['ts'] as int),
+  );
+}
+
 /// Мок-реализация: участники — в памяти с генератором движения,
-/// зоны — в локальном хранилище. Когда появится бэкенд, мок-движение
-/// заменится подпиской на realtime-канал — интерфейс останется тем же.
+/// зоны и история своих перемещений — в локальном хранилище.
+/// Когда появится бэкенд, мок-движение заменится подпиской
+/// на realtime-канал, а история подтянется с сервера — интерфейс тот же.
 class FamilyRepository {
   static const _zonesKey = 'safe_zones';
+  static const _historyKey = 'location_history';
+
+  static const _historyLimit = 500;
 
   final List<Member> _members = [
     Member(
@@ -109,9 +136,10 @@ class FamilyRepository {
 
   final List<SafeZone> _zones = [];
 
+  final List<HistoryPoint> _history = [];
+
   final Random _random = Random();
 
-  // Стартовые точки участников: от них отсчитываем допустимый «радиус гуляния»
   final Map<String, LatLng> _anchors = {};
 
   int _nextZoneId = 0;
@@ -120,34 +148,49 @@ class FamilyRepository {
 
   List<SafeZone> get zones => List.unmodifiable(_zones);
 
-  /// Загружает сохранённые зоны. Вызвать один раз при старте экрана.
+  List<HistoryPoint> get history => List.unmodifiable(_history);
+
+  /// Загружает сохранённые зоны и историю. Вызвать один раз при старте экрана.
   Future<void> load() async {
     final prefs = await SharedPreferences.getInstance();
 
-    final raw = prefs.getString(_zonesKey);
-    if (raw == null) {
-      return;
+    final zonesRaw = prefs.getString(_zonesKey);
+    if (zonesRaw != null) {
+      try {
+        final list = jsonDecode(zonesRaw) as List<dynamic>;
+
+        _zones
+          ..clear()
+          ..addAll([
+            for (final item in list)
+              SafeZone.fromJson(item as Map<String, dynamic>),
+          ]);
+
+        final maxId = _zones.fold(0, (acc, zone) {
+          final match = RegExp(r'(\d+)$').firstMatch(zone.id);
+          final value = match == null ? 0 : int.parse(match.group(1)!);
+          return value > acc ? value : acc;
+        });
+        _nextZoneId = maxId + 1;
+      } catch (_) {
+        _zones.clear();
+      }
     }
 
-    try {
-      final list = jsonDecode(raw) as List<dynamic>;
+    final historyRaw = prefs.getString(_historyKey);
+    if (historyRaw != null) {
+      try {
+        final list = jsonDecode(historyRaw) as List<dynamic>;
 
-      _zones
-        ..clear()
-        ..addAll([
-          for (final item in list)
-            SafeZone.fromJson(item as Map<String, dynamic>),
-        ]);
-
-      final maxId = _zones.fold(0, (acc, zone) {
-        final match = RegExp(r'(\d+)$').firstMatch(zone.id);
-        final value = match == null ? 0 : int.parse(match.group(1)!);
-        return value > acc ? value : acc;
-      });
-      _nextZoneId = maxId + 1;
-    } catch (_) {
-      // Повреждённые данные игнорируем и начинаем с пустого списка
-      _zones.clear();
+        _history
+          ..clear()
+          ..addAll([
+            for (final item in list)
+              HistoryPoint.fromJson(item as Map<String, dynamic>),
+          ]);
+      } catch (_) {
+        _history.clear();
+      }
     }
   }
 
@@ -195,6 +238,38 @@ class FamilyRepository {
     );
   }
 
+  /// Добавляет точку своей истории. Вызывается из стрима геолокации —
+  /// сам стрим уже прорежен по расстоянию (distanceFilter: 10).
+  void addHistoryPoint(LatLng point) {
+    _history.add(HistoryPoint(point: point, timestamp: DateTime.now()));
+
+    if (_history.length > _historyLimit) {
+      _history.removeRange(0, _history.length - _historyLimit);
+    }
+
+    _saveHistory();
+  }
+
+  /// Точки истории за конкретный день, по возрастанию времени.
+  List<HistoryPoint> historyForDay(DateTime day) {
+    return [
+      for (final item in _history)
+        if (item.timestamp.year == day.year &&
+            item.timestamp.month == day.month &&
+            item.timestamp.day == day.day)
+          item,
+    ];
+  }
+
+  Future<void> _saveHistory() async {
+    final prefs = await SharedPreferences.getInstance();
+
+    await prefs.setString(
+      _historyKey,
+      jsonEncode([for (final item in _history) item.toJson()]),
+    );
+  }
+
   /// Один шаг мок-движения: каждый участник с геопозицией сдвигается
   /// на 5–15 м в случайную сторону, но не дальше 300 м от своей
   /// стартовой точки — «гуляет» вокруг района, а не уезжает в другой город.
@@ -217,7 +292,6 @@ class FamilyRepository {
       final candidate = LatLng(point.latitude + dLat, point.longitude + dLng);
 
       if (const Distance().as(LengthUnit.Meter, anchor, candidate) > 300) {
-        // Ушли слишком далеко — делаем шаг обратно к стартовой точке
         member.point = LatLng(
           point.latitude + (anchor.latitude - point.latitude) * 0.1,
           point.longitude + (anchor.longitude - point.longitude) * 0.1,
