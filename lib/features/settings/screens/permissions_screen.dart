@@ -1,8 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:permission_handler/permission_handler.dart';
 
-import '../theme/app_colors.dart';
-import 'family_circle_screen.dart';
+import 'package:greencircle/core/theme/app_colors.dart';
+import 'package:greencircle/features/family/screens/family_circle_screen.dart';
 
 class PermissionsScreen extends StatefulWidget {
   const PermissionsScreen({super.key});

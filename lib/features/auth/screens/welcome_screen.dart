@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
-import '../theme/app_colors.dart';
-import 'phone_input_screen.dart';
+import 'package:greencircle/core/theme/app_colors.dart';
+import 'package:greencircle/features/auth/screens/phone_input_screen.dart';
 
 class WelcomeScreen extends StatelessWidget {
   const WelcomeScreen({super.key});

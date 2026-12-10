@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
-import 'permissions_screen.dart';
-import '../theme/app_colors.dart';
+import 'package:greencircle/features/settings/screens/permissions_screen.dart';
+import 'package:greencircle/core/theme/app_colors.dart';
 
 enum UserRole { child, adult }
 

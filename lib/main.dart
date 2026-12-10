@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
-import 'theme/app_colors.dart';
-import 'screens/welcome_screen.dart';
+import 'core/theme/app_colors.dart';
+import 'features/auth/screens/welcome_screen.dart';
 
 void main() {
   runApp(const GreenCircleApp());

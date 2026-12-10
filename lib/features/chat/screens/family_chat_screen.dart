@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../theme/app_colors.dart';
+import 'package:greencircle/core/theme/app_colors.dart';
 
 class FamilyChatScreen extends StatefulWidget {
   const FamilyChatScreen({super.key});

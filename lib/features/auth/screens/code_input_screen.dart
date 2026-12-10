@@ -1,9 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
-import 'role_and_name_screen.dart';
-import '../services/resend_timer_service.dart';
-import '../theme/app_colors.dart';
+import 'package:greencircle/features/auth/screens/role_and_name_screen.dart';
+import 'package:greencircle/core/services/resend_timer_service.dart';
+import 'package:greencircle/core/theme/app_colors.dart';
 
 class CodeInputScreen extends StatefulWidget {
   const CodeInputScreen({
