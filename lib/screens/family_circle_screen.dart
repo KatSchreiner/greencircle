@@ -195,7 +195,7 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
       ..addAll(insideNow);
   }
 
-  // После выбора точки спрашиваем название и радиус зоны
+  // После выбора точки на карте спрашиваем название и радиус новой зоны
   void _showZoneDialog(LatLng point) {
     setState(() {
       _isPlacingZone = false;
@@ -272,6 +272,89 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                   );
                 });
                 // Свежая позиция есть — сразу проверим, внутри ли мы
+                _checkZones(_myLocation);
+              },
+              child: const Text(
+                'Сохранить',
+                style: TextStyle(
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.primaryText,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // Тап по пину зоны: редактирование названия и радиуса или удаление
+  void _showZoneEditDialog(String id) {
+    final zone = _repository.zones.firstWhere((zone) => zone.id == id);
+
+    final nameController = TextEditingController(text: zone.name);
+    var radius = zone.radiusMeters.toDouble();
+
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Редактировать зону'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: nameController,
+                maxLength: 24,
+                decoration: const InputDecoration(
+                  labelText: 'Название',
+                  counterText: '',
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Радиус: ${radius.round()} м',
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.primaryText,
+                ),
+              ),
+              Slider(
+                value: radius,
+                min: 50,
+                max: 1000,
+                divisions: 19,
+                onChanged: (value) {
+                  setDialogState(() {
+                    radius = value;
+                  });
+                },
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.of(dialogContext).pop();
+                _confirmRemoveZone(id);
+              },
+              child: const Text(
+                'Убрать',
+                style: TextStyle(color: Colors.redAccent),
+              ),
+            ),
+            TextButton(
+              onPressed: () {
+                Navigator.of(dialogContext).pop();
+                setState(() {
+                  _repository.updateZone(
+                    id,
+                    name: nameController.text.trim(),
+                    radiusMeters: radius.round(),
+                  );
+                });
+                // Радиус мог вырасти так, что мы теперь внутри зоны
                 _checkZones(_myLocation);
               },
               child: const Text(
@@ -534,7 +617,6 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                   : _startPlacingZone,
             ),
           ),
-
         ],
       ),
     );
@@ -967,7 +1049,7 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
             ),
           ),
 
-      // Центры зон: пин со щитом, тап — удаление зоны
+      // Пины зон: тап открывает редактирование названия, радиуса и удаление
       for (final zone in _repository.zones)
         Marker(
           point: zone.center,
@@ -975,7 +1057,7 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
           height: 56,
           alignment: Alignment.bottomCenter,
           child: GestureDetector(
-            onTap: () => _confirmRemoveZone(zone.id),
+            onTap: () => _showZoneEditDialog(zone.id),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [

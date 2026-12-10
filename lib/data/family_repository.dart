@@ -155,6 +155,24 @@ class FamilyRepository {
     return zone;
   }
 
+  /// Обновляет название и радиус зоны. Центр не меняется —
+  /// чтобы передвинуть зону, проще удалить и создать заново.
+  SafeZone updateZone(String id, {String? name, int? radiusMeters}) {
+    final index = _zones.indexWhere((zone) => zone.id == id);
+    final old = _zones[index];
+
+    final updated = SafeZone(
+      id: old.id,
+      center: old.center,
+      name: (name == null || name.isEmpty) ? old.name : name,
+      radiusMeters: radiusMeters ?? old.radiusMeters,
+    );
+
+    _zones[index] = updated;
+    _saveZones();
+    return updated;
+  }
+
   void removeZone(String id) {
     _zones.removeWhere((zone) => zone.id == id);
     _saveZones();
