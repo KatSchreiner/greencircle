@@ -19,6 +19,7 @@ class CodeInputScreen extends StatefulWidget {
 
 class _CodeInputScreenState extends State<CodeInputScreen> {
   final _codeController = TextEditingController();
+  bool _hasError = false;
 
   bool get _isCodeComplete => _codeController.text.length == 6;
 
@@ -26,6 +27,25 @@ class _CodeInputScreenState extends State<CodeInputScreen> {
   void dispose() {
     _codeController.dispose();
     super.dispose();
+  }
+
+  void _submit() {
+    // Пока заглушка — здесь будет проверка кода через API.
+    // При ошибке: setState(() => _hasError = true); _codeController.clear();
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(builder: (_) => const RoleAndNameScreen()),
+    );
+  }
+
+  void _onCodeChanged(String value) {
+    if (_hasError) {
+      setState(() => _hasError = false);
+    }
+    setState(() {});
+    if (value.length == 6) {
+      _submit();
+    }
   }
 
   void _resendCode() {
@@ -41,7 +61,7 @@ class _CodeInputScreenState extends State<CodeInputScreen> {
       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
       children: List.generate(6, (index) {
         final filled = index < code.length;
-        final isNext = index == code.length;
+        final isNext = index == code.length && !_hasError;
 
         return Container(
           width: 46,
@@ -49,7 +69,11 @@ class _CodeInputScreenState extends State<CodeInputScreen> {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
-              color: filled || isNext ? AppColors.mint : AppColors.lightGray,
+              color: _hasError
+                  ? Colors.red.shade400
+                  : filled || isNext
+                  ? AppColors.mint
+                  : AppColors.lightGray,
               width: 2,
             ),
           ),
@@ -136,7 +160,7 @@ class _CodeInputScreenState extends State<CodeInputScreen> {
                         counterText: '',
                         contentPadding: EdgeInsets.zero,
                       ),
-                      onChanged: (_) => setState(() {}),
+                      onChanged: _onCodeChanged,
                     ),
                   ),
                 ],
@@ -153,14 +177,7 @@ class _CodeInputScreenState extends State<CodeInputScreen> {
                   ),
                   padding: const EdgeInsets.symmetric(vertical: 16),
                 ),
-                onPressed: _isCodeComplete
-                    ? () {
-                  Navigator.pushReplacement(
-                    context,
-                    MaterialPageRoute(builder: (_) => const RoleAndNameScreen()),
-                  );
-                }
-                    : null,
+                onPressed: _isCodeComplete ? _submit : null,
 
                 child: Text(
                   'Войти',
