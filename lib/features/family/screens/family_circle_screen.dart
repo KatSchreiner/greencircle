@@ -11,6 +11,7 @@ import 'package:greencircle/features/family/models/member.dart';
 import 'package:greencircle/features/location/models/safe_zone.dart';
 import 'package:greencircle/core/theme/app_colors.dart';
 import 'package:greencircle/features/family/repositories/family_repository.dart';
+import 'package:greencircle/features/family/widgets/action_panel.dart';
 
 class FamilyCircleScreen extends StatefulWidget {
   const FamilyCircleScreen({super.key});
@@ -649,122 +650,24 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
     super.dispose();
   }
 
-  Widget _buildActionButton({
-    required IconData icon,
-    required String label,
-    required VoidCallback? onTap,
-    bool isDanger = false,
-    bool isEnabled = true,
-    bool isActive = false,
-  }) {
-    final Color color;
-    if (!isEnabled) {
-      color = Colors.black26;
-    } else if (isDanger) {
-      color = Colors.redAccent;
+  void _openChat() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const FamilyChatScreen()),
+    );
+  }
+
+  void _toggleZoneMode() {
+    if (_isPlacingZone || _movingZoneId != null) {
+      setState(() {
+        _isPlacingZone = false;
+        _movingZoneId = null;
+      });
     } else {
-      color = AppColors.primaryText;
+      _startPlacingZone();
     }
-
-    return GestureDetector(
-      onTap: isEnabled ? onTap : null,
-      behavior: HitTestBehavior.opaque,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          decoration: BoxDecoration(
-            color: isActive
-                ? AppColors.mint.withValues(alpha: 0.35)
-                : Colors.transparent,
-            borderRadius: BorderRadius.circular(14),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 24, color: color),
-              const SizedBox(height: 4),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  color: color,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
   }
 
-  Widget _buildActionPanel() {
-    return Container(
-      padding: const EdgeInsets.all(8),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(20)),
-        boxShadow: const [
-          BoxShadow(color: Colors.black26, blurRadius: 12),
-        ],
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: _buildActionButton(
-              icon: Icons.notifications_active_rounded,
-              label: 'Сигнал',
-              onTap: () => _showStub('Громкий сигнал'),
-            ),
-          ),
-          Expanded(
-            child: _buildActionButton(
-              icon: Icons.chat_bubble_outline_rounded,
-              label: 'Чат',
-              onTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const FamilyChatScreen(),
-                  ),
-                );
-              },
-            ),
-          ),
-          Expanded(
-            child: _buildActionButton(
-              icon: Icons.hearing_rounded,
-              label: 'Слушать',
-              isEnabled: _canListenAround,
-              onTap: _canListenAround ? () => _showStub('Звук вокруг') : null,
-            ),
-          ),
-          Expanded(
-            child: _buildActionButton(
-              icon: _isPlacingZone || _movingZoneId != null
-                  ? Icons.shield
-                  : Icons.shield_outlined,
-              label: _isPlacingZone
-                  ? 'Выбери точку…'
-                  : _movingZoneId != null
-                  ? 'Переноси…'
-                  : 'Зона',
-              isActive: _isPlacingZone || _movingZoneId != null,
-              onTap: _isPlacingZone || _movingZoneId != null
-                  ? () {
-                setState(() {
-                  _isPlacingZone = false;
-                  _movingZoneId = null;
-                });
-              }
-                  : _startPlacingZone,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 
   Widget _buildMemberCardContent() {
     final index = _openMemberIndex;
@@ -1003,6 +906,14 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
       for (final item in points) item.point,
     ];
 
+    final unique = polylinePoints.toSet().toList();
+    final isDegenerate = unique.length == 1 ||
+        const Distance().as(
+          LengthUnit.Meter,
+          unique.first,
+          unique.last,
+        ) < 50;
+
     final timeRange =
         'с ${_formatTime(points.first.timestamp)} до ${_formatTime(points.last.timestamp)}';
 
@@ -1031,16 +942,14 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                   options: MapOptions(
                     initialCenter: polylinePoints.last,
                     initialZoom: 15,
-                    // Несколько точек — подгоняем камеру под весь маршрут
-                    initialCameraFit: polylinePoints.length > 1
+                    minZoom: 3,
+                    maxZoom: 18,
+                    initialCameraFit: (!isDegenerate && unique.length > 1)
                         ? CameraFit.bounds(
-                      bounds: LatLngBounds.fromPoints(polylinePoints),
+                      bounds: LatLngBounds.fromPoints(unique),
                       padding: const EdgeInsets.all(24),
                     )
                         : null,
-                    // Панорамирование и зум отключены: мини-карта не должна
-                    // перехватывать жесты у тянущегося листа.
-                    // Тап по карте открывает полный экран истории.
                     interactionOptions: const InteractionOptions(
                       flags: InteractiveFlag.none,
                     ),
@@ -1207,8 +1116,15 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                   },
                 ),
               ),
-              // Панель прижата к листу без зазора — выглядит как единый блок
-              _buildActionPanel(),
+              ActionPanel(
+                canListenAround: _canListenAround,
+                isPlacingZone: _isPlacingZone,
+                movingZoneId: _movingZoneId,
+                onSignal: () => _showStub('Громкий сигнал'),
+                onChat: _openChat,
+                onListen: () => _showStub('Звук вокруг'),
+                onZoneToggle: _toggleZoneMode,
+              )
             ],
           ),
         ),
@@ -1487,8 +1403,6 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                       );
                       _movingZoneId = null;
                     });
-                    // Радиус не менялся, но центр уехал —
-                    // проверим, не оказались ли мы теперь внутри
                     _checkZones(_myLocation);
                   } else if (_isPlacingZone) {
                     _showZoneDialog(point);
