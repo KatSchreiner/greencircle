@@ -12,6 +12,7 @@ import 'package:greencircle/features/location/models/safe_zone.dart';
 import 'package:greencircle/core/theme/app_colors.dart';
 import 'package:greencircle/features/family/repositories/family_repository.dart';
 import 'package:greencircle/features/family/widgets/action_panel.dart';
+import 'package:greencircle/features/family/widgets/zone_dialogs.dart';
 
 class FamilyCircleScreen extends StatefulWidget {
   const FamilyCircleScreen({super.key});
@@ -26,16 +27,6 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
 
   // Свернутый лист: чуть выше, чтобы аватар, имя и адрес были видны полностью
   static const double _collapsedSheetSize = 0.32;
-
-  // Пресеты зон: название + рекомендованный радиус.
-  // Тап по пресету подставляет и то, и другое в диалог.
-  static const _zonePresets = [
-    (name: 'Дом', radiusMeters: 200),
-    (name: 'Школа', radiusMeters: 300),
-    (name: 'Работа', radiusMeters: 400),
-    (name: 'Спортзал', radiusMeters: 200),
-    (name: 'Магазин', radiusMeters: 100),
-  ];
 
   final FamilyRepository _repository = FamilyRepository();
 
@@ -210,8 +201,6 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
       ..addAll(insideNow);
   }
 
-  // Кто сейчас внутри зоны: свои пины участника + твоя живая позиция.
-  // Считается на лету: участников и зон мало, пересчёт дешёвый.
   List<Member> _membersInZone(SafeZone zone) {
     return [
       if (_myLocation != null && zone.contains(_myLocation!))
@@ -221,274 +210,6 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
     ];
   }
 
-  // Человеко-понятная подсказка для радиуса зоны
-  String _radiusHint(int meters) {
-    if (meters <= 100) {
-      return 'Дом, двор или конкретное здание';
-    }
-    if (meters <= 300) {
-      return 'Двор с площадкой и парковкой';
-    }
-    if (meters <= 500) {
-      return 'Квартал вокруг места';
-    }
-    return 'Несколько кварталов — широкая зона';
-  }
-
-  // После выбора точки на карте спрашиваем название и радиус новой зоны
-  void _showZoneDialog(LatLng point) {
-    setState(() {
-      _isPlacingZone = false;
-    });
-
-    final nameController = TextEditingController();
-    var radius = 200.0;
-
-    showDialog<void>(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: const Text('Новая зона'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: nameController,
-                maxLength: 24,
-                decoration: const InputDecoration(
-                  hintText: 'Например: Школа',
-                  counterText: '',
-                ),
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final preset in _zonePresets)
-                    ActionChip(
-                      label: Text(preset.name),
-                      onPressed: () {
-                        setDialogState(() {
-                          nameController.text = preset.name;
-                          radius = preset.radiusMeters.toDouble();
-                        });
-                      },
-                    ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Радиус: ${radius.round()} м',
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.primaryText,
-                ),
-              ),
-              Slider(
-                value: radius,
-                min: 50,
-                max: 1000,
-                divisions: 19,
-                onChanged: (value) {
-                  setDialogState(() {
-                    radius = value;
-                  });
-                },
-              ),
-              Text(
-                _radiusHint(radius.round()),
-                style: const TextStyle(
-                  fontSize: 12,
-                  color: Colors.black45,
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('Отмена'),
-            ),
-            TextButton(
-              onPressed: () {
-                Navigator.of(dialogContext).pop();
-                setState(() {
-                  _repository.addZone(
-                    nameController.text.trim(),
-                    point,
-                    radius.round(),
-                  );
-                });
-                // Свежая позиция есть — сразу проверим, внутри ли мы
-                _checkZones(_myLocation);
-              },
-              child: const Text(
-                'Сохранить',
-                style: TextStyle(
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.primaryText,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // Тап по пину зоны: редактирование названия, радиуса,
-  // передвижение центра или удаление
-  void _showZoneEditDialog(String id) {
-    final zone = _repository.zones.firstWhere((zone) => zone.id == id);
-
-    final nameController = TextEditingController(text: zone.name);
-    var radius = zone.radiusMeters.toDouble();
-
-    showDialog<void>(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: const Text('Редактировать зону'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: nameController,
-                maxLength: 24,
-                decoration: const InputDecoration(
-                  labelText: 'Название',
-                  counterText: '',
-                ),
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final preset in _zonePresets)
-                    ActionChip(
-                      label: Text(preset.name),
-                      onPressed: () {
-                        setDialogState(() {
-                          nameController.text = preset.name;
-                          radius = preset.radiusMeters.toDouble();
-                        });
-                      },
-                    ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Радиус: ${radius.round()} м',
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.primaryText,
-                ),
-              ),
-              Slider(
-                value: radius,
-                min: 50,
-                max: 1000,
-                divisions: 19,
-                onChanged: (value) {
-                  setDialogState(() {
-                    radius = value;
-                  });
-                },
-              ),
-              Text(
-                _radiusHint(radius.round()),
-                style: const TextStyle(
-                  fontSize: 12,
-                  color: Colors.black45,
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () {
-                Navigator.of(dialogContext).pop();
-                _confirmRemoveZone(id);
-              },
-              child: const Text(
-                'Убрать',
-                style: TextStyle(color: Colors.redAccent),
-              ),
-            ),
-            TextButton(
-              onPressed: () {
-                Navigator.of(dialogContext).pop();
-                setState(() {
-                  _movingZoneId = id;
-                });
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Коснись карты, чтобы перенести центр зоны'),
-                  ),
-                );
-              },
-              child: const Text('Передвинуть'),
-            ),
-            TextButton(
-              onPressed: () {
-                Navigator.of(dialogContext).pop();
-                setState(() {
-                  _repository.updateZone(
-                    id,
-                    name: nameController.text.trim(),
-                    radiusMeters: radius.round(),
-                  );
-                });
-                // Радиус мог вырасти так, что мы теперь внутри зоны
-                _checkZones(_myLocation);
-              },
-              child: const Text(
-                'Сохранить',
-                style: TextStyle(
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.primaryText,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  void _confirmRemoveZone(String id) {
-    final zone = _repository.zones.firstWhere((zone) => zone.id == id);
-
-    showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text('Убрать зону «${zone.name}»?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('Отмена'),
-          ),
-          TextButton(
-            onPressed: () {
-              Navigator.of(dialogContext).pop();
-              setState(() {
-                _repository.removeZone(id);
-              });
-            },
-            child: const Text(
-              'Убрать',
-              style: TextStyle(color: Colors.redAccent),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   @override
   void initState() {
     super.initState();
@@ -496,15 +217,12 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
     _repository.load().then((_) {
       if (mounted) {
         setState(() {
-          // После загрузки зон сразу проверим, не находимся ли уже внутри
           _checkZones(_myLocation);
         });
       }
     });
     _initLocation();
 
-    // Мок-движение участников: каждые 3 секунды небольшое смещение.
-    // Когда появится бэкенд — таймер заменится подпиской на realtime-канал.
     _movementTimer = Timer.periodic(const Duration(seconds: 3), (_) {
       if (!mounted) {
         return;
@@ -547,7 +265,6 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
     final hasPermission = permission == LocationPermission.whileInUse ||
         permission == LocationPermission.always;
 
-    // Мгновенный кэш: карта откроется уже на тебе, без прыжка
     if (hasPermission) {
       try {
         final last = await Geolocator.getLastKnownPosition();
@@ -567,7 +284,6 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
     });
     _checkZones(cached);
 
-    // Точный фикс в фоне: летим только если камера реально не там
     if (hasPermission) {
       try {
         final position = await Geolocator.getCurrentPosition(
@@ -607,8 +323,6 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
     _startPositionStream(hasPermission);
   }
 
-  // Живая позиция: пин обновляется по мере движения,
-  // зоны проверяются на каждый апдейт.
   void _startPositionStream(bool hasPermission) {
     if (!hasPermission) {
       return;
@@ -619,7 +333,7 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
     _positionSubscription = Geolocator.getPositionStream(
       locationSettings: const LocationSettings(
         accuracy: LocationAccuracy.high,
-        distanceFilter: 10, // обновление каждые 10 метров движения
+        distanceFilter: 10,
       ),
     ).listen((position) {
       final point = LatLng(position.latitude, position.longitude);
@@ -634,7 +348,6 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
 
       _checkZones(point);
 
-      // Каждая точка стрима — запись в историю своих перемещений
       _repository.addHistoryPoint(point);
     });
   }
@@ -672,7 +385,6 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
   Widget _buildMemberCardContent() {
     final index = _openMemberIndex;
 
-    // Режим постановки зоны: подсказка вместо обычного содержимого полоски
     if (_isPlacingZone) {
       return Container(
         margin: const EdgeInsets.fromLTRB(12, 4, 12, 20),
@@ -704,7 +416,6 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
       );
     }
 
-    // Никто не выбран: подсказка в свернутой полоске
     if (index == null) {
       return const Padding(
         padding: EdgeInsets.fromLTRB(16, 4, 16, 20),
@@ -740,7 +451,6 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
     final member = _repository.members[index];
     final isSelf = index == 0;
 
-    // Свёрнутое состояние: аватар, имя, адрес и заряд справа
     if (!_isSheetExpanded) {
       return GestureDetector(
         onTap: _expandSheet,
@@ -802,7 +512,6 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
       );
     }
 
-    // Развёрнутая карточка: заряд в правом углу шапки, без крестика
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
       child: Column(
@@ -888,7 +597,6 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
 
     final stays = _repository.staysForDay(DateTime.now());
 
-    // Пока точек нет — просто подсказка вместо карты
     if (points.isEmpty) {
       return const Padding(
         padding: EdgeInsets.only(top: 8),
@@ -1071,14 +779,12 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              // Тянущийся лист: полоска с именем и адресом <-> карточка участника
               SizedBox(
                 height: 280,
                 child: DraggableScrollableSheet(
                   controller: _sheetController,
                   initialChildSize: _collapsedSheetSize,
                   minChildSize: _collapsedSheetSize,
-                  // Без выбранного участника лист не тянется вверх
                   maxChildSize:
                   _openMemberIndex == null ? _collapsedSheetSize : 1.0,
                   snap: true,
@@ -1284,8 +990,6 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
             ),
           ),
 
-      // Пины зон: тап открывает редактирование названия, радиуса,
-      // перенос центра и удаление
       for (final zone in _repository.zones)
         Marker(
           point: zone.center,
@@ -1293,7 +997,40 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
           height: 56,
           alignment: Alignment.bottomCenter,
           child: GestureDetector(
-            onTap: () => _showZoneEditDialog(zone.id),
+            onTap: () => showZoneEditDialog(
+              context: context,
+              zone: zone,
+              onSave: (name, radius) {
+                setState(() {
+                  _repository.updateZone(
+                    zone.id,
+                    name: name,
+                    radiusMeters: radius,
+                  );
+                });
+                _checkZones(_myLocation);
+              },
+              onStartMoving: () {
+                setState(() {
+                  _movingZoneId = zone.id;
+                });
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Коснись карты, чтобы перенести центр зоны'),
+                  ),
+                );
+              },
+              onRemove: () => showZoneRemoveDialog(
+                context: context,
+                zone: zone,
+                onRemove: () {
+                  setState(() {
+                    _repository.removeZone(zone.id);
+                  });
+                },
+              ),
+            ),
+
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -1405,7 +1142,16 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                     });
                     _checkZones(_myLocation);
                   } else if (_isPlacingZone) {
-                    _showZoneDialog(point);
+                    showZoneCreateDialog(
+                      context: context,
+                      point: point,
+                      onSave: (name, radius) {
+                        setState(() {
+                          _repository.addZone(name, point, radius);
+                        });
+                        _checkZones(_myLocation);
+                      },
+                    );
                   }
                 },
               ),
