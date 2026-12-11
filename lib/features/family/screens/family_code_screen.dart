@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
-import 'package:greencircle/features//auth/screens/role_and_name_screen.dart';
+import 'package:greencircle/features/auth/screens/role_and_name_screen.dart';
 import 'package:greencircle/core/theme/app_colors.dart';
 
 class FamilyCodeScreen extends StatefulWidget {
@@ -13,6 +13,7 @@ class FamilyCodeScreen extends StatefulWidget {
 
 class _FamilyCodeScreenState extends State<FamilyCodeScreen> {
   final _codeController = TextEditingController();
+  bool _hasError = false;
 
   bool get _isCodeComplete => _codeController.text.length == 8;
 
@@ -23,49 +24,61 @@ class _FamilyCodeScreenState extends State<FamilyCodeScreen> {
   }
 
   void _joinFamily() {
-    // Пока заглушка — здесь будет запрос к API
+    // Пока заглушка — здесь будет запрос к API.
+    // При ошибке: setState(() => _hasError = true); _codeController.clear();
     Navigator.pushReplacement(
       context,
       MaterialPageRoute(builder: (_) => const RoleAndNameScreen()),
     );
   }
 
+  void _onCodeChanged(String value) {
+    if (_hasError) {
+      setState(() => _hasError = false);
+    }
+    setState(() {});
+    if (value.length == 8) {
+      _joinFamily();
+    }
+  }
+
+  Widget _buildCell(int index, String code) {
+    final filled = index < code.length;
+    final isNext = index == code.length && !_hasError;
+
+    return Container(
+      height: 52,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: _hasError
+              ? Colors.red.shade400
+              : filled || isNext
+              ? AppColors.mint
+              : AppColors.lightGray,
+          width: 2,
+        ),
+      ),
+      alignment: Alignment.center,
+      child: Text(
+        filled ? code[index] : '',
+        style: const TextStyle(
+          fontSize: 20,
+          fontWeight: FontWeight.w600,
+          color: AppColors.primaryText,
+        ),
+      ),
+    );
+  }
+
   Widget _buildCodeCells(String code) {
     return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-      children: List.generate(8, (index) {
-        final filled = index < code.length;
-        final isNext = index == code.length;
-
-        final cell = Container(
-          width: 36,
-          height: 52,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(
-              color: filled || isNext ? AppColors.mint : AppColors.lightGray,
-              width: 2,
-            ),
-          ),
-          alignment: Alignment.center,
-          child: Text(
-            filled ? code[index] : '',
-            style: const TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.w600,
-              color: AppColors.primaryText,
-            ),
-          ),
-        );
-
-        if (index == 3) {
-          return Row(
-            children: [cell, const SizedBox(width: 12)],
-          );
-        }
-
-        return cell;
-      }),
+      children: [
+        for (int index = 0; index < 8; index++) ...[
+          if (index > 0) SizedBox(width: index == 4 ? 12 : 8),
+          Expanded(child: _buildCell(index, code)),
+        ],
+      ],
     );
   }
 
@@ -125,6 +138,7 @@ class _FamilyCodeScreenState extends State<FamilyCodeScreen> {
                       keyboardType: TextInputType.number,
                       maxLength: 8,
                       textAlign: TextAlign.center,
+                      autofillHints: const [AutofillHints.oneTimeCode],
                       inputFormatters: [
                         FilteringTextInputFormatter.digitsOnly,
                       ],
@@ -137,7 +151,7 @@ class _FamilyCodeScreenState extends State<FamilyCodeScreen> {
                         counterText: '',
                         contentPadding: EdgeInsets.zero,
                       ),
-                      onChanged: (_) => setState(() {}),
+                      onChanged: _onCodeChanged,
                     ),
                   ),
                 ],
