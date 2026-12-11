@@ -25,16 +25,7 @@ class _PhoneInputScreenState extends State<PhoneInputScreen> {
   @override
   void initState() {
     super.initState();
-
-    const initialText = '+7 (';
-    controller.text = initialText;
-    maskFormatter.formatEditUpdate(
-      const TextEditingValue(),
-      TextEditingValue(text: initialText),
-    );
-    controller.selection =
-    const TextSelection.collapsed(offset: initialText.length);
-
+    controller.text = '+7 (';
     controller.addListener(_onPhoneChanged);
   }
 
