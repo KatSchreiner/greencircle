@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
@@ -13,6 +14,7 @@ import 'package:greencircle/core/theme/app_colors.dart';
 import 'package:greencircle/features/family/repositories/family_repository.dart';
 import 'package:greencircle/features/family/widgets/action_panel.dart';
 import 'package:greencircle/features/family/widgets/zone_dialogs.dart';
+import 'package:greencircle/features/family/widgets/sos_button.dart';
 
 class FamilyCircleScreen extends StatefulWidget {
   const FamilyCircleScreen({super.key});
@@ -35,7 +37,7 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
   AnimationController? _flyController;
 
   final DraggableScrollableController _sheetController =
-  DraggableScrollableController();
+      DraggableScrollableController();
 
   LatLng? _myLocation;
 
@@ -65,7 +67,7 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
 
   bool get _canListenAround =>
       _selectedMemberIndex != null &&
-          _repository.members[_selectedMemberIndex!].isChild;
+      _repository.members[_selectedMemberIndex!].isChild;
 
   void _showStub(String action) {
     ScaffoldMessenger.of(context).showSnackBar(
@@ -190,9 +192,8 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
         );
         _showStub('Уведомление родителям: покинул зону «${zone.name}»');
       } else if (!wasInside && isInside) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Ты в зоне «${zone.name}»')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Ты в зоне «${zone.name}»')));
       }
     }
 
@@ -249,7 +250,8 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
               content: Text(
-                  'Геолокация запрещена навсегда — включи её в настройках приложения'),
+                'Геолокация запрещена навсегда — включи её в настройках приложения',
+              ),
             ),
           );
         }
@@ -257,12 +259,15 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
     } else {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Включи геолокацию в настройках телефона')),
+          const SnackBar(
+            content: Text('Включи геолокацию в настройках телефона'),
+          ),
         );
       }
     }
 
-    final hasPermission = permission == LocationPermission.whileInUse ||
+    final hasPermission =
+        permission == LocationPermission.whileInUse ||
         permission == LocationPermission.always;
 
     if (hasPermission) {
@@ -287,8 +292,9 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
     if (hasPermission) {
       try {
         final position = await Geolocator.getCurrentPosition(
-          locationSettings:
-          const LocationSettings(accuracy: LocationAccuracy.high),
+          locationSettings: const LocationSettings(
+            accuracy: LocationAccuracy.high,
+          ),
         );
         final point = LatLng(position.latitude, position.longitude);
 
@@ -314,7 +320,9 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
       } catch (_) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Не получилось уточнить местоположение')),
+            const SnackBar(
+              content: Text('Не получилось уточнить местоположение'),
+            ),
           );
         }
       }
@@ -330,26 +338,27 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
 
     _positionSubscription?.cancel();
 
-    _positionSubscription = Geolocator.getPositionStream(
-      locationSettings: const LocationSettings(
-        accuracy: LocationAccuracy.high,
-        distanceFilter: 10,
-      ),
-    ).listen((position) {
-      final point = LatLng(position.latitude, position.longitude);
+    _positionSubscription =
+        Geolocator.getPositionStream(
+          locationSettings: const LocationSettings(
+            accuracy: LocationAccuracy.high,
+            distanceFilter: 10,
+          ),
+        ).listen((position) {
+          final point = LatLng(position.latitude, position.longitude);
 
-      if (!mounted) {
-        return;
-      }
+          if (!mounted) {
+            return;
+          }
 
-      setState(() {
-        _myLocation = point;
-      });
+          setState(() {
+            _myLocation = point;
+          });
 
-      _checkZones(point);
+          _checkZones(point);
 
-      _repository.addHistoryPoint(point);
-    });
+          _repository.addHistoryPoint(point);
+        });
   }
 
   @override
@@ -381,7 +390,6 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
     }
   }
 
-
   Widget _buildMemberCardContent() {
     final index = _openMemberIndex;
 
@@ -395,11 +403,7 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
         ),
         child: const Row(
           children: [
-            Icon(
-              Icons.shield_outlined,
-              size: 20,
-              color: AppColors.primaryText,
-            ),
+            Icon(Icons.shield_outlined, size: 20, color: AppColors.primaryText),
             SizedBox(width: 8),
             Expanded(
               child: Text(
@@ -435,10 +439,7 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                   ),
                   Text(
                     'Тапни по аватару, чтобы выбрать участника',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: Colors.black45,
-                    ),
+                    style: TextStyle(fontSize: 12, color: Colors.black45),
                   ),
                 ],
               ),
@@ -575,8 +576,8 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
             Align(
               alignment: Alignment.centerLeft,
               child: TextButton(
-                onPressed: () => _showStub(
-                    'История перемещений ${member.name} за сегодня'),
+                onPressed: () =>
+                    _showStub('История перемещений ${member.name} за сегодня'),
                 child: const Text(
                   'Где был',
                   style: TextStyle(
@@ -602,25 +603,17 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
         padding: EdgeInsets.only(top: 8),
         child: Text(
           'Пока пусто: пройдись — маршрут за сегодня появится здесь',
-          style: TextStyle(
-            fontSize: 12,
-            color: Colors.black45,
-          ),
+          style: TextStyle(fontSize: 12, color: Colors.black45),
         ),
       );
     }
 
-    final polylinePoints = [
-      for (final item in points) item.point,
-    ];
+    final polylinePoints = [for (final item in points) item.point];
 
     final unique = polylinePoints.toSet().toList();
-    final isDegenerate = unique.length == 1 ||
-        const Distance().as(
-          LengthUnit.Meter,
-          unique.first,
-          unique.last,
-        ) < 50;
+    final isDegenerate =
+        unique.length == 1 ||
+        const Distance().as(LengthUnit.Meter, unique.first, unique.last) < 50;
 
     final timeRange =
         'с ${_formatTime(points.first.timestamp)} до ${_formatTime(points.last.timestamp)}';
@@ -635,9 +628,8 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
               Navigator.push(
                 context,
                 MaterialPageRoute(
-                  builder: (_) => LocationHistoryScreen(
-                    repository: _repository,
-                  ),
+                  builder: (_) =>
+                      LocationHistoryScreen(repository: _repository),
                 ),
               );
             },
@@ -654,9 +646,9 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                     maxZoom: 18,
                     initialCameraFit: (!isDegenerate && unique.length > 1)
                         ? CameraFit.bounds(
-                      bounds: LatLngBounds.fromPoints(unique),
-                      padding: const EdgeInsets.all(24),
-                    )
+                            bounds: LatLngBounds.fromPoints(unique),
+                            padding: const EdgeInsets.all(24),
+                          )
                         : null,
                     interactionOptions: const InteractionOptions(
                       flags: InteractiveFlag.none,
@@ -665,9 +657,8 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                       Navigator.push(
                         context,
                         MaterialPageRoute(
-                          builder: (_) => LocationHistoryScreen(
-                            repository: _repository,
-                          ),
+                          builder: (_) =>
+                              LocationHistoryScreen(repository: _repository),
                         ),
                       );
                     },
@@ -675,7 +666,7 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                   children: [
                     TileLayer(
                       urlTemplate:
-                      'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                          'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                       userAgentPackageName: 'com.example.green_circle',
                     ),
                     PolylineLayer(
@@ -698,10 +689,7 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                             decoration: BoxDecoration(
                               color: AppColors.mint,
                               shape: BoxShape.circle,
-                              border: Border.all(
-                                color: Colors.white,
-                                width: 2,
-                              ),
+                              border: Border.all(color: Colors.white, width: 2),
                             ),
                           ),
                         ),
@@ -754,10 +742,7 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
           const SizedBox(height: 4),
           Text(
             '${points.length} точек за сегодня, $timeRange',
-            style: const TextStyle(
-              fontSize: 12,
-              color: Colors.black45,
-            ),
+            style: const TextStyle(fontSize: 12, color: Colors.black45),
           ),
         ],
       ),
@@ -785,16 +770,18 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                   controller: _sheetController,
                   initialChildSize: _collapsedSheetSize,
                   minChildSize: _collapsedSheetSize,
-                  maxChildSize:
-                  _openMemberIndex == null ? _collapsedSheetSize : 1.0,
+                  maxChildSize: _openMemberIndex == null
+                      ? _collapsedSheetSize
+                      : 1.0,
                   snap: true,
                   snapSizes: const [_collapsedSheetSize],
                   builder: (context, scrollController) {
                     return Container(
                       decoration: const BoxDecoration(
                         color: Colors.white,
-                        borderRadius:
-                        BorderRadius.vertical(top: Radius.circular(24)),
+                        borderRadius: BorderRadius.vertical(
+                          top: Radius.circular(24),
+                        ),
                         boxShadow: [
                           BoxShadow(color: Colors.black26, blurRadius: 12),
                         ],
@@ -830,73 +817,10 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                 onChat: _openChat,
                 onListen: () => _showStub('Звук вокруг'),
                 onZoneToggle: _toggleZoneMode,
-              )
+              ),
             ],
           ),
         ),
-      ),
-    );
-  }
-
-  Widget _buildSosButton() {
-    return Align(
-      alignment: Alignment.centerRight,
-      child: Padding(
-        padding: const EdgeInsets.only(right: 16),
-        child: SafeArea(
-          child: GestureDetector(
-            onTap: () => _confirmSos(),
-            child: Container(
-              width: 64,
-              height: 64,
-              decoration: BoxDecoration(
-                color: Colors.redAccent,
-                shape: BoxShape.circle,
-                border: Border.all(color: Colors.white, width: 3),
-                boxShadow: const [
-                  BoxShadow(color: Colors.black26, blurRadius: 10),
-                ],
-              ),
-              alignment: Alignment.center,
-              child: const Text(
-                'SOS',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w800,
-                  color: Colors.white,
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  void _confirmSos() {
-    showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Отправить SOS?'),
-        content: const Text(
-          'Близким придёт сигнал тревоги с твоей геопозицией',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('Отмена'),
-          ),
-          TextButton(
-            onPressed: () {
-              Navigator.of(dialogContext).pop();
-              _showStub('SOS');
-            },
-            child: const Text(
-              'Отправить',
-              style: TextStyle(color: Colors.redAccent),
-            ),
-          ),
-        ],
       ),
     );
   }
@@ -963,16 +887,12 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
             height: 36,
             alignment: Alignment.center,
             child: GestureDetector(
-              onTap: () =>
-                  _openMemberCard(_repository.members.indexOf(member)),
+              onTap: () => _openMemberCard(_repository.members.indexOf(member)),
               child: Container(
                 decoration: BoxDecoration(
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: AppColors.mint,
-                    width: 2,
-                  ),
+                  border: Border.all(color: AppColors.mint, width: 2),
                   boxShadow: const [
                     BoxShadow(color: Colors.black26, blurRadius: 6),
                   ],
@@ -1134,10 +1054,7 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                 onTap: (tapPosition, point) {
                   if (_movingZoneId != null) {
                     setState(() {
-                      _repository.updateZone(
-                        _movingZoneId!,
-                        center: point,
-                      );
+                      _repository.updateZone(_movingZoneId!, center: point);
                       _movingZoneId = null;
                     });
                     _checkZones(_myLocation);
@@ -1173,8 +1090,9 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                         borderColor: _membersInZone(zone).isNotEmpty
                             ? AppColors.mint
                             : AppColors.mint.withValues(alpha: 0.6),
-                        borderStrokeWidth:
-                        _membersInZone(zone).isNotEmpty ? 4 : 2,
+                        borderStrokeWidth: _membersInZone(zone).isNotEmpty
+                            ? 4
+                            : 2,
                       ),
                   ],
                 ),
@@ -1301,7 +1219,7 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
             ),
           ),
 
-          _buildSosButton(),
+          SosButton(onSend: () => _showStub('SOS')),
 
           _buildBottomArea(),
         ],
