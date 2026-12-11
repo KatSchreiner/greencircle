@@ -15,6 +15,7 @@ import 'package:greencircle/features/family/repositories/family_repository.dart'
 import 'package:greencircle/features/family/widgets/action_panel.dart';
 import 'package:greencircle/features/family/widgets/zone_dialogs.dart';
 import 'package:greencircle/features/family/widgets/sos_button.dart';
+import 'package:greencircle/features/family/widgets/member_sheet.dart';
 
 class FamilyCircleScreen extends StatefulWidget {
   const FamilyCircleScreen({super.key});
@@ -112,30 +113,6 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
         _isSheetExpanded = expanded;
       });
     }
-  }
-
-  Widget _buildBatteryIndicator(int battery) {
-    final isLow = battery <= 20;
-
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(
-          isLow ? Icons.battery_alert_rounded : Icons.battery_5_bar_rounded,
-          size: 20,
-          color: isLow ? Colors.redAccent : Colors.black45,
-        ),
-        const SizedBox(width: 4),
-        Text(
-          '$battery%',
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w700,
-            color: isLow ? Colors.redAccent : AppColors.primaryText,
-          ),
-        ),
-      ],
-    );
   }
 
   void _flyTo(LatLng target) {
@@ -390,371 +367,6 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
     }
   }
 
-  Widget _buildMemberCardContent() {
-    final index = _openMemberIndex;
-
-    if (_isPlacingZone) {
-      return Container(
-        margin: const EdgeInsets.fromLTRB(12, 4, 12, 20),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: BoxDecoration(
-          color: AppColors.mint.withValues(alpha: 0.25),
-          borderRadius: BorderRadius.circular(14),
-        ),
-        child: const Row(
-          children: [
-            Icon(Icons.shield_outlined, size: 20, color: AppColors.primaryText),
-            SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                'Коснись карты, чтобы выбрать центр зоны',
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.primaryText,
-                ),
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
-    if (index == null) {
-      return const Padding(
-        padding: EdgeInsets.fromLTRB(16, 4, 16, 20),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Мой круг',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.primaryText,
-                    ),
-                  ),
-                  Text(
-                    'Тапни по аватару, чтобы выбрать участника',
-                    style: TextStyle(fontSize: 12, color: Colors.black45),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
-    final member = _repository.members[index];
-    final isSelf = index == 0;
-
-    if (!_isSheetExpanded) {
-      return GestureDetector(
-        onTap: _expandSheet,
-        behavior: HitTestBehavior.opaque,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
-          child: Row(
-            children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: AppColors.mint, width: 2),
-                  boxShadow: const [
-                    BoxShadow(color: Colors.black12, blurRadius: 6),
-                  ],
-                ),
-                alignment: Alignment.center,
-                child: Text(
-                  member.initials,
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.primaryText,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      member.name,
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.primaryText,
-                      ),
-                    ),
-                    Text(
-                      member.address,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: Colors.black45,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              _buildBatteryIndicator(member.battery),
-            ],
-          ),
-        ),
-      );
-    }
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: AppColors.mint, width: 2),
-                  boxShadow: const [
-                    BoxShadow(color: Colors.black12, blurRadius: 6),
-                  ],
-                ),
-                alignment: Alignment.center,
-                child: Text(
-                  member.initials,
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.primaryText,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      member.name,
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.primaryText,
-                      ),
-                    ),
-                    Text(
-                      member.address,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: Colors.black45,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              _buildBatteryIndicator(member.battery),
-            ],
-          ),
-          if (isSelf)
-            _buildSelfHistory()
-          else
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton(
-                onPressed: () =>
-                    _showStub('История перемещений ${member.name} за сегодня'),
-                child: const Text(
-                  'Где был',
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.primaryText,
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSelfHistory() {
-    final points = _repository.historyForDay(DateTime.now());
-
-    final stays = _repository.staysForDay(DateTime.now());
-
-    if (points.isEmpty) {
-      return const Padding(
-        padding: EdgeInsets.only(top: 8),
-        child: Text(
-          'Пока пусто: пройдись — маршрут за сегодня появится здесь',
-          style: TextStyle(fontSize: 12, color: Colors.black45),
-        ),
-      );
-    }
-
-    final polylinePoints = [for (final item in points) item.point];
-
-    final unique = polylinePoints.toSet().toList();
-    final isDegenerate =
-        unique.length == 1 ||
-        const Distance().as(LengthUnit.Meter, unique.first, unique.last) < 50;
-
-    final timeRange =
-        'с ${_formatTime(points.first.timestamp)} до ${_formatTime(points.last.timestamp)}';
-
-    return Padding(
-      padding: const EdgeInsets.only(top: 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          GestureDetector(
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) =>
-                      LocationHistoryScreen(repository: _repository),
-                ),
-              );
-            },
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(14),
-              child: SizedBox(
-                height: 160,
-                width: double.infinity,
-                child: FlutterMap(
-                  options: MapOptions(
-                    initialCenter: polylinePoints.last,
-                    initialZoom: 15,
-                    minZoom: 3,
-                    maxZoom: 18,
-                    initialCameraFit: (!isDegenerate && unique.length > 1)
-                        ? CameraFit.bounds(
-                            bounds: LatLngBounds.fromPoints(unique),
-                            padding: const EdgeInsets.all(24),
-                          )
-                        : null,
-                    interactionOptions: const InteractionOptions(
-                      flags: InteractiveFlag.none,
-                    ),
-                    onTap: (_, __) {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) =>
-                              LocationHistoryScreen(repository: _repository),
-                        ),
-                      );
-                    },
-                  ),
-                  children: [
-                    TileLayer(
-                      urlTemplate:
-                          'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                      userAgentPackageName: 'com.example.green_circle',
-                    ),
-                    PolylineLayer(
-                      polylines: [
-                        Polyline(
-                          points: polylinePoints,
-                          strokeWidth: 4,
-                          color: AppColors.mint.withValues(alpha: 0.8),
-                        ),
-                      ],
-                    ),
-                    MarkerLayer(
-                      markers: [
-                        Marker(
-                          point: polylinePoints.last,
-                          width: 20,
-                          height: 20,
-                          alignment: Alignment.center,
-                          child: Container(
-                            decoration: BoxDecoration(
-                              color: AppColors.mint,
-                              shape: BoxShape.circle,
-                              border: Border.all(color: Colors.white, width: 2),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          if (stays.isNotEmpty) ...[
-            const Text(
-              'Побывал',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: AppColors.primaryText,
-              ),
-            ),
-            const SizedBox(height: 4),
-            for (final stay in stays)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 4),
-                child: Row(
-                  children: [
-                    Text(
-                      '${_formatTime(stay.start)}–${_formatTime(stay.end)}',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.primaryText,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        stay.zoneName,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: Colors.black45,
-                        ),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-          ],
-          const SizedBox(height: 4),
-          Text(
-            '${points.length} точек за сегодня, $timeRange',
-            style: const TextStyle(fontSize: 12, color: Colors.black45),
-          ),
-        ],
-      ),
-    );
-  }
-
-  String _formatTime(DateTime time) {
-    final hour = time.hour.toString().padLeft(2, '0');
-    final minute = time.minute.toString().padLeft(2, '0');
-    return '$hour:$minute';
-  }
-
   Widget _buildBottomArea() {
     return Align(
       alignment: Alignment.bottomCenter,
@@ -802,7 +414,26 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                               ),
                             ),
                           ),
-                          _buildMemberCardContent(),
+                          MemberSheetContent(
+                            repository: _repository,
+                            isPlacingZone: _isPlacingZone,
+                            openMemberIndex: _openMemberIndex,
+                            isExpanded: _isSheetExpanded,
+                            onExpand: _expandSheet,
+                            onOpenFullHistory: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => LocationHistoryScreen(
+                                    repository: _repository,
+                                  ),
+                                ),
+                              );
+                            },
+                            onOtherMemberHistory: (name) => _showStub(
+                              'История перемещений $name за сегодня',
+                            ),
+                          ),
                         ],
                       ),
                     );
