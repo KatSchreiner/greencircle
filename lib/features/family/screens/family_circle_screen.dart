@@ -16,6 +16,7 @@ import 'package:greencircle/features/family/widgets/action_panel.dart';
 import 'package:greencircle/features/family/widgets/zone_dialogs.dart';
 import 'package:greencircle/features/family/widgets/sos_button.dart';
 import 'package:greencircle/features/family/widgets/member_sheet.dart';
+import 'package:greencircle/features/family/widgets/member_avatar_column.dart';
 
 class FamilyCircleScreen extends StatefulWidget {
   const FamilyCircleScreen({super.key});
@@ -28,7 +29,6 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
     with TickerProviderStateMixin {
   static const _spbCenter = LatLng(59.9343, 30.3351);
 
-  // Свернутый лист: чуть выше, чтобы аватар, имя и адрес были видны полностью
   static const double _collapsedSheetSize = 0.32;
 
   final FamilyRepository _repository = FamilyRepository();
@@ -60,10 +60,8 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
 
   bool _isPlacingZone = false;
 
-  // Режим передвижения центра: id зоны, которую переносим
   String? _movingZoneId;
 
-  // В каких зонах сейчас находится пользователь — по последней известной позиции
   final Set<String> _insideZoneIds = {};
 
   bool get _canListenAround =>
@@ -98,7 +96,6 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
       _openMemberIndex = index;
       _isSheetExpanded = false;
     });
-    // Тап по аватару показывает только свёрнутую полоску с именем и адресом
     _collapseSheet();
     final target = index == 0 ? _myLocation : _repository.members[index].point;
     if (target != null) {
@@ -144,11 +141,8 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
     setState(() {
       _isPlacingZone = true;
     });
-    // Подсказка показывается прямо в полоске листа
   }
 
-  // Проверяет, вошёл или вышел ли пользователь из зон.
-  // Уведомления участникам — заглушка до бэкенда: локально только себе.
   void _checkZones(LatLng? point) {
     if (point == null) {
       return;
@@ -830,88 +824,15 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
             ),
           ),
 
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Padding(
-              padding: const EdgeInsets.only(left: 12),
-              child: SafeArea(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    for (final (index, member) in _repository.members.indexed)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
-                        child: _buildMemberAvatar(index, member),
-                      ),
-                  ],
-                ),
-              ),
-            ),
+          MemberAvatarColumn(
+            members: _repository.members,
+            selectedIndex: _selectedMemberIndex,
+            onMemberTap: _openMemberCard,
           ),
 
           SosButton(onSend: () => _showStub('SOS')),
 
           _buildBottomArea(),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildMemberAvatar(int index, Member member) {
-    final isSelected = _selectedMemberIndex == index;
-
-    return GestureDetector(
-      onTap: () => _openMemberCard(index),
-
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: isSelected ? AppColors.primaryText : Colors.white,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(
-                color: isSelected ? AppColors.mint : Colors.transparent,
-                width: 2,
-              ),
-              boxShadow: const [
-                BoxShadow(color: Colors.black26, blurRadius: 6),
-              ],
-            ),
-            alignment: Alignment.center,
-            child: Text(
-              member.initials,
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
-                color: isSelected ? Colors.white : AppColors.primaryText,
-              ),
-            ),
-          ),
-
-          const SizedBox(height: 4),
-
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(8),
-              boxShadow: const [
-                BoxShadow(color: Colors.black26, blurRadius: 4),
-              ],
-            ),
-            child: Text(
-              member.name,
-              style: const TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-                color: AppColors.primaryText,
-              ),
-            ),
-          ),
         ],
       ),
     );
