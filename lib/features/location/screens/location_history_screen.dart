@@ -1,9 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_map/flutter_map.dart';
-import 'package:latlong2/latlong.dart';
-
 import 'package:greencircle/core/theme/app_colors.dart';
-import 'package:greencircle/data/repositories/family_repository.dart';
+import 'package:greencircle/features/family/repositories/family_repository.dart';
 
 class LocationHistoryScreen extends StatelessWidget {
   const LocationHistoryScreen({super.key, required this.repository});
