@@ -1,17 +1,16 @@
-import 'dart:async';
-
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:geolocator/geolocator.dart';
+
 import 'package:greencircle/features/chat/screens/family_chat_screen.dart';
 import 'package:greencircle/features/settings/screens/notifications_screen.dart';
 import 'package:greencircle/features/settings/screens/settings_screen.dart';
 import 'package:greencircle/features/location/screens/location_history_screen.dart';
-import 'package:greencircle/features/family/models/member.dart';
 import 'package:greencircle/features/location/models/safe_zone.dart';
+import 'package:greencircle/features/family/models/member.dart';
 import 'package:greencircle/core/theme/app_colors.dart';
 import 'package:greencircle/features/family/repositories/family_repository.dart';
+import 'package:greencircle/features/family/family_circle_view_model.dart';
 import 'package:greencircle/features/family/widgets/action_panel.dart';
 import 'package:greencircle/features/family/widgets/zone_dialogs.dart';
 import 'package:greencircle/features/family/widgets/sos_button.dart';
@@ -27,50 +26,27 @@ class FamilyCircleScreen extends StatefulWidget {
 
 class _FamilyCircleScreenState extends State<FamilyCircleScreen>
     with TickerProviderStateMixin {
-  static const _spbCenter = LatLng(59.9343, 30.3351);
-
-  static const double _collapsedSheetSize = 0.32;
-
-  final FamilyRepository _repository = FamilyRepository();
+  late final FamilyCircleViewModel _vm = FamilyCircleViewModel(
+    repository: FamilyRepository(),
+  );
 
   final MapController _mapController = MapController();
 
   AnimationController? _flyController;
 
   final DraggableScrollableController _sheetController =
-      DraggableScrollableController();
+  DraggableScrollableController();
 
-  LatLng? _myLocation;
-
-  StreamSubscription<Position>? _positionSubscription;
-
-  Timer? _movementTimer;
-
-  int _myLocationPulse = 0;
-
-  bool _ready = false;
+  static const double _collapsedSheetSize = 0.32;
 
   bool _isSheetExpanded = false;
 
-  int? _selectedMemberIndex;
-
-  int? _openMemberIndex;
-
-  int _unreadNotifications = 3;
-
-  bool _isPlacingZone = false;
-
-  String? _movingZoneId;
-
-  final Set<String> _insideZoneIds = {};
-
-  bool get _canListenAround =>
-      _selectedMemberIndex != null &&
-      _repository.members[_selectedMemberIndex!].isChild;
-
-  void _showStub(String action) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('$action — подключим, когда будет бэкенд')),
+  void _showMessage(String message) {
+    if (!mounted) {
+      return;
+    }
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(content: Text(message)),
     );
   }
 
@@ -88,19 +64,6 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
       duration: const Duration(milliseconds: 250),
       curve: Curves.easeOut,
     );
-  }
-
-  void _openMemberCard(int index) {
-    setState(() {
-      _selectedMemberIndex = index;
-      _openMemberIndex = index;
-      _isSheetExpanded = false;
-    });
-    _collapseSheet();
-    final target = index == 0 ? _myLocation : _repository.members[index].point;
-    if (target != null) {
-      _flyTo(target);
-    }
   }
 
   void _onSheetChanged() {
@@ -137,212 +100,6 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
     controller.forward();
   }
 
-  void _startPlacingZone() {
-    setState(() {
-      _isPlacingZone = true;
-    });
-  }
-
-  void _checkZones(LatLng? point) {
-    if (point == null) {
-      return;
-    }
-
-    final insideNow = {
-      for (final zone in _repository.zones)
-        if (zone.contains(point)) zone.id,
-    };
-
-    for (final zone in _repository.zones) {
-      final wasInside = _insideZoneIds.contains(zone.id);
-      final isInside = insideNow.contains(zone.id);
-
-      if (wasInside && !isInside) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Ты покинул зону «${zone.name}»')),
-        );
-        _showStub('Уведомление родителям: покинул зону «${zone.name}»');
-      } else if (!wasInside && isInside) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Ты в зоне «${zone.name}»')));
-      }
-    }
-
-    _insideZoneIds
-      ..clear()
-      ..addAll(insideNow);
-  }
-
-  List<Member> _membersInZone(SafeZone zone) {
-    return [
-      if (_myLocation != null && zone.contains(_myLocation!))
-        _repository.members.first,
-      for (final member in _repository.members.skip(1))
-        if (member.point != null && zone.contains(member.point!)) member,
-    ];
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    _sheetController.addListener(_onSheetChanged);
-    _repository.load().then((_) {
-      if (mounted) {
-        setState(() {
-          _checkZones(_myLocation);
-        });
-      }
-    });
-    _initLocation();
-
-    _movementTimer = Timer.periodic(const Duration(seconds: 3), (_) {
-      if (!mounted) {
-        return;
-      }
-      setState(() {
-        _repository.simulateMovement();
-      });
-    });
-  }
-
-  Future<void> _initLocation() async {
-    LatLng? cached;
-
-    final serviceEnabled = await Geolocator.isLocationServiceEnabled();
-
-    var permission = LocationPermission.denied;
-    if (serviceEnabled) {
-      permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.denied) {
-        permission = await Geolocator.requestPermission();
-      }
-      if (permission == LocationPermission.deniedForever) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text(
-                'Геолокация запрещена навсегда — включи её в настройках приложения',
-              ),
-            ),
-          );
-        }
-      }
-    } else {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Включи геолокацию в настройках телефона'),
-          ),
-        );
-      }
-    }
-
-    final hasPermission =
-        permission == LocationPermission.whileInUse ||
-        permission == LocationPermission.always;
-
-    if (hasPermission) {
-      try {
-        final last = await Geolocator.getLastKnownPosition();
-        if (last != null) {
-          cached = LatLng(last.latitude, last.longitude);
-        }
-      } catch (_) {}
-    }
-
-    setState(() {
-      _myLocation = cached;
-      _ready = true;
-      if (cached != null) {
-        _selectedMemberIndex = 0;
-        _openMemberIndex = 0;
-      }
-    });
-    _checkZones(cached);
-
-    if (hasPermission) {
-      try {
-        final position = await Geolocator.getCurrentPosition(
-          locationSettings: const LocationSettings(
-            accuracy: LocationAccuracy.high,
-          ),
-        );
-        final point = LatLng(position.latitude, position.longitude);
-
-        final meters = const Distance().as(
-          LengthUnit.Meter,
-          _mapController.camera.center,
-          point,
-        );
-
-        if (cached == null || meters > 200) {
-          setState(() {
-            _myLocation = point;
-            _selectedMemberIndex ??= 0;
-            _openMemberIndex ??= 0;
-          });
-          _flyTo(point);
-        } else {
-          setState(() {
-            _myLocation = point;
-          });
-        }
-        _checkZones(point);
-      } catch (_) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Не получилось уточнить местоположение'),
-            ),
-          );
-        }
-      }
-    }
-
-    _startPositionStream(hasPermission);
-  }
-
-  void _startPositionStream(bool hasPermission) {
-    if (!hasPermission) {
-      return;
-    }
-
-    _positionSubscription?.cancel();
-
-    _positionSubscription =
-        Geolocator.getPositionStream(
-          locationSettings: const LocationSettings(
-            accuracy: LocationAccuracy.high,
-            distanceFilter: 10,
-          ),
-        ).listen((position) {
-          final point = LatLng(position.latitude, position.longitude);
-
-          if (!mounted) {
-            return;
-          }
-
-          setState(() {
-            _myLocation = point;
-          });
-
-          _checkZones(point);
-
-          _repository.addHistoryPoint(point);
-        });
-  }
-
-  @override
-  void dispose() {
-    _movementTimer?.cancel();
-    _positionSubscription?.cancel();
-    _sheetController.removeListener(_onSheetChanged);
-    _sheetController.dispose();
-    _flyController?.dispose();
-    _mapController.dispose();
-    super.dispose();
-  }
-
   void _openChat() {
     Navigator.push(
       context,
@@ -350,15 +107,29 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
     );
   }
 
-  void _toggleZoneMode() {
-    if (_isPlacingZone || _movingZoneId != null) {
-      setState(() {
-        _isPlacingZone = false;
-        _movingZoneId = null;
-      });
-    } else {
-      _startPlacingZone();
-    }
+  @override
+  void initState() {
+    super.initState();
+    _sheetController.addListener(_onSheetChanged);
+
+    _vm.onMessage = _showMessage;
+    _vm.onFlyTo = _flyTo;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _vm.init();
+    });
+  }
+
+  @override
+  void dispose() {
+    _vm.onMessage = null;
+    _vm.onFlyTo = null;
+    _vm.dispose();
+    _sheetController.removeListener(_onSheetChanged);
+    _sheetController.dispose();
+    _flyController?.dispose();
+    _mapController.dispose();
+    super.dispose();
   }
 
   Widget _buildBottomArea() {
@@ -376,7 +147,7 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                   controller: _sheetController,
                   initialChildSize: _collapsedSheetSize,
                   minChildSize: _collapsedSheetSize,
-                  maxChildSize: _openMemberIndex == null
+                  maxChildSize: _vm.openMemberIndex == null
                       ? _collapsedSheetSize
                       : 1.0,
                   snap: true,
@@ -409,9 +180,9 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                             ),
                           ),
                           MemberSheetContent(
-                            repository: _repository,
-                            isPlacingZone: _isPlacingZone,
-                            openMemberIndex: _openMemberIndex,
+                            repository: _vm.repository,
+                            isPlacingZone: _vm.isPlacingZone,
+                            openMemberIndex: _vm.openMemberIndex,
                             isExpanded: _isSheetExpanded,
                             onExpand: _expandSheet,
                             onOpenFullHistory: () {
@@ -419,13 +190,14 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                                 context,
                                 MaterialPageRoute(
                                   builder: (_) => LocationHistoryScreen(
-                                    repository: _repository,
+                                    repository: _vm.repository,
                                   ),
                                 ),
                               );
                             },
-                            onOtherMemberHistory: (name) => _showStub(
-                              'История перемещений $name за сегодня',
+                            onOtherMemberHistory: (name) => _showMessage(
+                              'История перемещений $name — подключим, '
+                                  'когда будет бэкенд',
                             ),
                           ),
                         ],
@@ -435,13 +207,17 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                 ),
               ),
               ActionPanel(
-                canListenAround: _canListenAround,
-                isPlacingZone: _isPlacingZone,
-                movingZoneId: _movingZoneId,
-                onSignal: () => _showStub('Громкий сигнал'),
+                canListenAround: _vm.canListenAround,
+                isPlacingZone: _vm.isPlacingZone,
+                movingZoneId: _vm.movingZoneId,
+                onSignal: () => _showMessage(
+                  'Громкий сигнал — подключим, когда будет бэкенд',
+                ),
                 onChat: _openChat,
-                onListen: () => _showStub('Звук вокруг'),
-                onZoneToggle: _toggleZoneMode,
+                onListen: () => _showMessage(
+                  'Звук вокруг — подключим, когда будет бэкенд',
+                ),
+                onZoneToggle: _vm.toggleZoneMode,
               ),
             ],
           ),
@@ -452,24 +228,19 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
 
   List<Marker> get _memberMarkers {
     return [
-      if (_myLocation != null)
+      if (_vm.myLocation != null)
         Marker(
-          point: _myLocation!,
+          point: _vm.myLocation!,
           width: 36,
           height: 36,
           alignment: Alignment.center,
           child: GestureDetector(
-            onTap: () {
-              setState(() {
-                _myLocationPulse++;
-              });
-              _flyTo(_myLocation!);
-            },
+            onTap: _vm.pulseMyLocation,
             child: Stack(
               alignment: Alignment.center,
               children: [
                 TweenAnimationBuilder<double>(
-                  key: ValueKey(_myLocationPulse),
+                  key: ValueKey(_vm.myLocationPulse),
                   tween: Tween(begin: 0.0, end: 1.0),
                   duration: const Duration(milliseconds: 800),
                   curve: Curves.easeOut,
@@ -504,7 +275,7 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
           ),
         ),
 
-      for (final member in _repository.members)
+      for (final member in _vm.members)
         if (member.point != null)
           Marker(
             point: member.point!,
@@ -512,7 +283,7 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
             height: 36,
             alignment: Alignment.center,
             child: GestureDetector(
-              onTap: () => _openMemberCard(_repository.members.indexOf(member)),
+              onTap: () => _vm.openMemberCard(_vm.members.indexOf(member)),
               child: Container(
                 decoration: BoxDecoration(
                   color: Colors.white,
@@ -535,7 +306,7 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
             ),
           ),
 
-      for (final zone in _repository.zones)
+      for (final zone in _vm.zones)
         Marker(
           point: zone.center,
           width: 140,
@@ -545,37 +316,15 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
             onTap: () => showZoneEditDialog(
               context: context,
               zone: zone,
-              onSave: (name, radius) {
-                setState(() {
-                  _repository.updateZone(
-                    zone.id,
-                    name: name,
-                    radiusMeters: radius,
-                  );
-                });
-                _checkZones(_myLocation);
-              },
-              onStartMoving: () {
-                setState(() {
-                  _movingZoneId = zone.id;
-                });
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Коснись карты, чтобы перенести центр зоны'),
-                  ),
-                );
-              },
+              onSave: (name, radius) =>
+                  _vm.updateZone(zone.id, name: name, radiusMeters: radius),
+              onStartMoving: () => _vm.startMovingZone(zone.id),
               onRemove: () => showZoneRemoveDialog(
                 context: context,
                 zone: zone,
-                onRemove: () {
-                  setState(() {
-                    _repository.removeZone(zone.id);
-                  });
-                },
+                onRemove: () => _vm.removeZone(zone.id),
               ),
             ),
-
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -601,7 +350,7 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                       ),
                     ),
                     // Бейдж с инициалами тех, кто внутри зоны
-                    if (_membersInZone(zone).isNotEmpty)
+                    if (_vm.membersInZone(zone).isNotEmpty)
                       Positioned(
                         right: -6,
                         top: -6,
@@ -619,7 +368,7 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                             ],
                           ),
                           child: Text(
-                            _membersInZone(zone)
+                            _vm.membersInZone(zone)
                                 .map((member) => member.initials)
                                 .join(''),
                             style: const TextStyle(
@@ -665,176 +414,180 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: Stack(
-        children: [
-          if (!_ready)
-            const Center(child: CircularProgressIndicator())
-          else
-            FlutterMap(
-              mapController: _mapController,
-              options: MapOptions(
-                initialCenter: _myLocation ?? _spbCenter,
-                initialZoom: _myLocation != null ? 16 : 13,
-                onTap: (tapPosition, point) {
-                  if (_movingZoneId != null) {
-                    setState(() {
-                      _repository.updateZone(_movingZoneId!, center: point);
-                      _movingZoneId = null;
-                    });
-                    _checkZones(_myLocation);
-                  } else if (_isPlacingZone) {
-                    showZoneCreateDialog(
-                      context: context,
-                      point: point,
-                      onSave: (name, radius) {
-                        setState(() {
-                          _repository.addZone(name, point, radius);
-                        });
-                        _checkZones(_myLocation);
-                      },
-                    );
-                  }
-                },
-              ),
-              children: [
-                TileLayer(
-                  urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                  userAgentPackageName: 'com.example.green_circle',
-                ),
-                CircleLayer(
-                  circles: [
-                    for (final zone in _repository.zones)
-                      CircleMarker(
-                        point: zone.center,
-                        radius: zone.radiusMeters.toDouble(),
-                        useRadiusInMeter: true,
-                        color: _membersInZone(zone).isNotEmpty
-                            ? AppColors.mint.withValues(alpha: 0.30)
-                            : AppColors.mint.withValues(alpha: 0.15),
-                        borderColor: _membersInZone(zone).isNotEmpty
-                            ? AppColors.mint
-                            : AppColors.mint.withValues(alpha: 0.6),
-                        borderStrokeWidth: _membersInZone(zone).isNotEmpty
-                            ? 4
-                            : 2,
-                      ),
+    return ListenableBuilder(
+      listenable: _vm,
+      builder: (context, _) {
+        return Scaffold(
+          body: Stack(
+            children: [
+              if (!_vm.ready)
+                const Center(child: CircularProgressIndicator())
+              else
+                FlutterMap(
+                  mapController: _mapController,
+                  options: MapOptions(
+                    initialCenter:
+                    _vm.myLocation ?? FamilyCircleViewModel.spbCenter,
+                    initialZoom: _vm.myLocation != null ? 16 : 13,
+                    onTap: (tapPosition, point) {
+                      if (_vm.movingZoneId != null) {
+                        _vm.moveZoneCenterTo(point);
+                      } else if (_vm.isPlacingZone) {
+                        showZoneCreateDialog(
+                          context: context,
+                          point: point,
+                          onSave: (name, radius) =>
+                              _vm.addZone(name, point, radius),
+                        );
+                      }
+                    },
+                  ),
+                  children: [
+                    TileLayer(
+                      urlTemplate:
+                      'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                      userAgentPackageName: 'com.example.green_circle',
+                    ),
+                    CircleLayer(
+                      circles: [
+                        for (final zone in _vm.zones)
+                          CircleMarker(
+                            point: zone.center,
+                            radius: zone.radiusMeters.toDouble(),
+                            useRadiusInMeter: true,
+                            color: _vm.membersInZone(zone).isNotEmpty
+                                ? AppColors.mint.withValues(alpha: 0.30)
+                                : AppColors.mint.withValues(alpha: 0.15),
+                            borderColor: _vm.membersInZone(zone).isNotEmpty
+                                ? AppColors.mint
+                                : AppColors.mint.withValues(alpha: 0.6),
+                            borderStrokeWidth:
+                            _vm.membersInZone(zone).isNotEmpty ? 4 : 2,
+                          ),
+                      ],
+                    ),
+                    MarkerLayer(markers: _memberMarkers),
                   ],
                 ),
-                MarkerLayer(markers: _memberMarkers),
-              ],
-            ),
 
-          SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              child: Row(
-                children: [
-                  const Expanded(
-                    child: Padding(
-                      padding: EdgeInsets.only(left: 8),
-                      child: Text(
-                        'Мой круг',
-                        style: TextStyle(
-                          fontSize: 24,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.primaryText,
+              SafeArea(
+                child: Padding(
+                  padding:
+                  const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  child: Row(
+                    children: [
+                      const Expanded(
+                        child: Padding(
+                          padding: EdgeInsets.only(left: 8),
+                          child: Text(
+                            'Мой круг',
+                            style: TextStyle(
+                              fontSize: 24,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.primaryText,
+                            ),
+                          ),
                         ),
                       ),
-                    ),
-                  ),
-                  Container(
-                    margin: const EdgeInsets.only(right: 4),
-                    padding: const EdgeInsets.symmetric(horizontal: 2),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(20),
-                      boxShadow: const [
-                        BoxShadow(color: Colors.black26, blurRadius: 6),
-                      ],
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Stack(
-                          children: [
-                            IconButton(
-                              icon: const Icon(
-                                Icons.notifications_none_rounded,
-                                color: AppColors.primaryText,
-                              ),
-                              onPressed: () async {
-                                await Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (_) => const NotificationsScreen(),
-                                  ),
-                                );
-                                setState(() {
-                                  _unreadNotifications = 0;
-                                });
-                              },
-                            ),
-                            if (_unreadNotifications > 0)
-                              Positioned(
-                                right: 8,
-                                top: 8,
-                                child: Container(
-                                  padding: const EdgeInsets.all(4),
-                                  decoration: const BoxDecoration(
-                                    color: Colors.redAccent,
-                                    shape: BoxShape.circle,
-                                  ),
-                                  constraints: const BoxConstraints(
-                                    minWidth: 16,
-                                    minHeight: 16,
-                                  ),
-                                  child: Text(
-                                    '$_unreadNotifications',
-                                    textAlign: TextAlign.center,
-                                    style: const TextStyle(
-                                      fontSize: 9,
-                                      fontWeight: FontWeight.w700,
-                                      color: Colors.white,
-                                    ),
-                                  ),
-                                ),
-                              ),
+                      Container(
+                        margin: const EdgeInsets.only(right: 4),
+                        padding: const EdgeInsets.symmetric(horizontal: 2),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(20),
+                          boxShadow: const [
+                            BoxShadow(color: Colors.black26, blurRadius: 6),
                           ],
                         ),
-                        IconButton(
-                          icon: const Icon(
-                            Icons.settings_outlined,
-                            color: AppColors.primaryText,
-                          ),
-                          onPressed: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => const SettingsScreen(),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Stack(
+                              children: [
+                                IconButton(
+                                  icon: const Icon(
+                                    Icons.notifications_none_rounded,
+                                    color: AppColors.primaryText,
+                                  ),
+                                  onPressed: () async {
+                                    await Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) =>
+                                        const NotificationsScreen(),
+                                      ),
+                                    );
+                                    _vm.markNotificationsRead();
+                                  },
+                                ),
+                                if (_vm.unreadNotifications > 0)
+                                  Positioned(
+                                    right: 8,
+                                    top: 8,
+                                    child: Container(
+                                      padding: const EdgeInsets.all(4),
+                                      decoration: const BoxDecoration(
+                                        color: Colors.redAccent,
+                                        shape: BoxShape.circle,
+                                      ),
+                                      constraints: const BoxConstraints(
+                                        minWidth: 16,
+                                        minHeight: 16,
+                                      ),
+                                      child: Text(
+                                        '${_vm.unreadNotifications}',
+                                        textAlign: TextAlign.center,
+                                        style: const TextStyle(
+                                          fontSize: 9,
+                                          fontWeight: FontWeight.w700,
+                                          color: Colors.white,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            IconButton(
+                              icon: const Icon(
+                                Icons.settings_outlined,
+                                color: AppColors.primaryText,
                               ),
-                            );
-                          },
+                              onPressed: () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => const SettingsScreen(),
+                                  ),
+                                );
+                              },
+                            ),
+                          ],
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
-            ),
+
+              MemberAvatarColumn(
+                members: _vm.members,
+                selectedIndex: _vm.selectedMemberIndex,
+                onMemberTap: (index) {
+                  _vm.openMemberCard(index);
+                  _collapseSheet();
+                },
+              ),
+
+              SosButton(
+                onSend: () =>
+                    _showMessage('SOS — подключим, когда будет бэкенд'),
+              ),
+
+              _buildBottomArea(),
+            ],
           ),
-
-          MemberAvatarColumn(
-            members: _repository.members,
-            selectedIndex: _selectedMemberIndex,
-            onMemberTap: _openMemberCard,
-          ),
-
-          SosButton(onSend: () => _showStub('SOS')),
-
-          _buildBottomArea(),
-        ],
-      ),
+        );
+      },
     );
   }
 }
