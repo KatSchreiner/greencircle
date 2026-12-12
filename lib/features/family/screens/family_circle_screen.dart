@@ -432,12 +432,11 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                     onTap: (tapPosition, point) {
                       if (_vm.movingZoneId != null) {
                         _vm.moveZoneCenterTo(point);
-                      } else if (_vm.isPlacingZone) {
+                      }  else if (_vm.isPlacingZone) {
                         showZoneCreateDialog(
                           context: context,
                           point: point,
-                          onSave: (name, radius) =>
-                              _vm.addZone(name, point, radius),
+                          onSave: (name, radius) => _vm.addZone(name, point, radius),
                         );
                       }
                     },

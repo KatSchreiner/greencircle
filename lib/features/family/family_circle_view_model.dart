@@ -239,8 +239,15 @@ class FamilyCircleViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  void cancelZoneMode() {
+    isPlacingZone = false;
+    movingZoneId = null;
+    notifyListeners();
+  }
+
   void addZone(String name, LatLng point, int radius) {
     repository.addZone(name, point, radius);
+    isPlacingZone = false;
     _checkZones(myLocation);
     notifyListeners();
   }
