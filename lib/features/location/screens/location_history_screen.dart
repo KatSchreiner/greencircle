@@ -3,16 +3,71 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:greencircle/core/theme/app_colors.dart';
 import 'package:greencircle/features/family/repositories/family_repository.dart';
 
-class LocationHistoryScreen extends StatelessWidget {
+import 'package:latlong2/latlong.dart';
+
+import 'package:greencircle/features/location/models/safe_zone.dart';
+import 'package:greencircle/core/theme/app_colors.dart';
+import 'package:greencircle/features/family/repositories/family_repository.dart';
+
+class LocationHistoryScreen extends StatefulWidget {
   const LocationHistoryScreen({super.key, required this.repository});
 
   final FamilyRepository repository;
 
   @override
+  State<LocationHistoryScreen> createState() => _LocationHistoryScreenState();
+}
+
+class _LocationHistoryScreenState extends State<LocationHistoryScreen> {
+  final MapController _mapController = MapController();
+
+  final DraggableScrollableController _sheetController =
+  DraggableScrollableController();
+
+  static const double _collapsedSize = 0.14;
+
+  void _flyTo(LatLng target) {
+    _mapController.move(target, 16.0);
+  }
+
+  String _formatTime(DateTime time) {
+    final hour = time.hour.toString().padLeft(2, '0');
+    final minute = time.minute.toString().padLeft(2, '0');
+    return '$hour:$minute';
+  }
+
+  // «1 точка, 2 точки, 5 точек»
+  String _pointsWord(int count) {
+    final mod10 = count % 10;
+    final mod100 = count % 100;
+    if (mod10 == 1 && mod100 != 11) {
+      return 'точка';
+    }
+    if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) {
+      return 'точки';
+    }
+    return 'точек';
+  }
+
+  String? _zoneNameAt(LatLng point) {
+    for (final zone in widget.repository.zones) {
+      if (zone.contains(point)) {
+        return zone.name;
+      }
+    }
+    return null;
+  }
+
+  @override
+  void dispose() {
+    _sheetController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
-
-    final points = repository.historyForDay(now);
+    final points = widget.repository.historyForDay(now);
 
     final polylinePoints = [
       for (final item in points) item.point,
@@ -20,7 +75,8 @@ class LocationHistoryScreen extends StatelessWidget {
 
     final timeRange = points.isEmpty
         ? ''
-        : 'с ${_formatTime(points.first.timestamp)} до ${_formatTime(points.last.timestamp)}';
+        : 'с ${_formatTime(points.first.timestamp)} '
+        'до ${_formatTime(points.last.timestamp)}';
 
     return Scaffold(
       appBar: AppBar(
@@ -31,7 +87,8 @@ class LocationHistoryScreen extends StatelessWidget {
         child: Padding(
           padding: EdgeInsets.all(32),
           child: Text(
-            'Пока пусто. Включи геолокацию и пройдись — маршрут за сегодня появится здесь',
+            'Пока пусто. Включи геолокацию и пройдись — '
+                'маршрут за сегодня появится здесь',
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 15,
@@ -40,83 +97,276 @@ class LocationHistoryScreen extends StatelessWidget {
           ),
         ),
       )
-          : FlutterMap(
-        options: MapOptions(
-          initialCenter: polylinePoints.last,
-          initialZoom: 15,
-          initialCameraFit: polylinePoints.length > 1
-              ? CameraFit.bounds(
-            bounds: LatLngBounds.fromPoints(polylinePoints),
-            padding: const EdgeInsets.all(48),
-          )
-              : null,
-        ),
+          : Stack(
         children: [
-          TileLayer(
-            urlTemplate:
-            'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-            userAgentPackageName: 'com.example.green_circle',
-          ),
-          PolylineLayer(
-            polylines: [
-              Polyline(
-                points: polylinePoints,
-                strokeWidth: 4,
-                color: AppColors.mint.withValues(alpha: 0.8),
+          FlutterMap(
+            mapController: _mapController,
+            options: MapOptions(
+              initialCenter: polylinePoints.last,
+              initialZoom: 15,
+              initialCameraFit: polylinePoints.length > 1
+                  ? CameraFit.bounds(
+                bounds: LatLngBounds.fromPoints(polylinePoints),
+                padding: const EdgeInsets.all(48),
+              )
+                  : null,
+            ),
+            children: [
+              TileLayer(
+                urlTemplate:
+                'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                userAgentPackageName: 'com.example.green_circle',
+              ),
+              PolylineLayer(
+                polylines: [
+                  Polyline(
+                    points: polylinePoints,
+                    strokeWidth: 4,
+                    color: AppColors.mint.withValues(alpha: 0.8),
+                  ),
+                ],
+              ),
+              MarkerLayer(
+                markers: [
+                  for (final item in points)
+                    Marker(
+                      point: item.point,
+                      width: 12,
+                      height: 12,
+                      alignment: Alignment.center,
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: AppColors.mint,
+                            width: 2,
+                          ),
+                        ),
+                      ),
+                    ),
+                  Marker(
+                    point: polylinePoints.last,
+                    width: 20,
+                    height: 20,
+                    alignment: Alignment.center,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: AppColors.mint,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: Colors.white,
+                          width: 2,
+                        ),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Colors.black26,
+                            blurRadius: 6,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
-          MarkerLayer(
-            markers: [
-              Marker(
-                point: polylinePoints.last,
+
+          Align(
+            alignment: Alignment.bottomCenter,
+            child: SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: SizedBox(
+                  height: 260,
+                  child: DraggableScrollableSheet(
+                    controller: _sheetController,
+                    initialChildSize: _collapsedSize,
+                    minChildSize: _collapsedSize,
+                    maxChildSize: 0.6,
+                    snap: true,
+                    snapSizes: const [_collapsedSize, 0.6],
+                    builder: (context, scrollController) {
+                      return Container(
+                        decoration: const BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.vertical(
+                            top: Radius.circular(24),
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black26,
+                              blurRadius: 12,
+                            ),
+                          ],
+                        ),
+                        child: ListView(
+                          controller: scrollController,
+                          padding: EdgeInsets.zero,
+                          children: [
+                            Center(
+                              child: Container(
+                                width: 36,
+                                height: 4,
+                                margin: const EdgeInsets.only(
+                                  top: 8,
+                                  bottom: 8,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.black12,
+                                  borderRadius: BorderRadius.circular(2),
+                                ),
+                              ),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                              ),
+                              child: Text(
+                                '${points.length} '
+                                    '${_pointsWord(points.length)} '
+                                    'за сегодня, $timeRange',
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.primaryText,
+                                ),
+                              ),
+                            ),
+                            _HistoryTimeline(
+                              points: points,
+                              zoneNameAt: _zoneNameAt,
+                              formatTime: _formatTime,
+                              onTap: _flyTo,
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HistoryTimeline extends StatelessWidget {
+  const _HistoryTimeline({
+    required this.points,
+    required this.zoneNameAt,
+    required this.formatTime,
+    required this.onTap,
+  });
+
+  final List points;
+  final String? Function(LatLng) zoneNameAt;
+  final String Function(DateTime) formatTime;
+  final void Function(LatLng) onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var i = points.length - 1; i >= 0; i--)
+          _HistoryRow(
+            time: formatTime(points[i].timestamp),
+            place: zoneNameAt(points[i].point),
+            isLast: i == 0,
+            onTap: () => onTap(points[i].point),
+          ),
+      ],
+    );
+  }
+}
+
+class _HistoryRow extends StatelessWidget {
+  const _HistoryRow({
+    required this.time,
+    required this.place,
+    required this.isLast,
+    required this.onTap,
+  });
+
+  final String time;
+
+  final String? place;
+  final bool isLast;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return IntrinsicHeight(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
                 width: 24,
-                height: 24,
-                alignment: Alignment.center,
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: AppColors.mint,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: Colors.white, width: 2),
-                    boxShadow: const [
-                      BoxShadow(color: Colors.black26, blurRadius: 6),
+                child: Column(
+                  children: [
+                    Container(
+                      width: 10,
+                      height: 10,
+                      margin: const EdgeInsets.only(top: 8),
+                      decoration: const BoxDecoration(
+                        color: AppColors.mint,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    if (!isLast)
+                      Expanded(
+                        child: Container(
+                          width: 2,
+                          color: AppColors.mint.withValues(alpha: 0.3),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        place ?? time,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.primaryText,
+                        ),
+                      ),
+                      if (place != null)
+                        Text(
+                          time,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: Colors.black45,
+                          ),
+                        ),
+                      const SizedBox(height: 8),
                     ],
                   ),
                 ),
               ),
             ],
           ),
-        ],
-      ),
-      bottomSheet: points.isEmpty
-          ? null
-          : Container(
-        width: double.infinity,
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          boxShadow: [
-            BoxShadow(color: Colors.black26, blurRadius: 12),
-          ],
-        ),
-        child: SafeArea(
-          child: Text(
-            '${points.length} точек за сегодня, $timeRange',
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-              color: AppColors.primaryText,
-            ),
-          ),
         ),
       ),
     );
-  }
-
-  String _formatTime(DateTime time) {
-    final hour = time.hour.toString().padLeft(2, '0');
-    final minute = time.minute.toString().padLeft(2, '0');
-    return '$hour:$minute';
   }
 }

@@ -5,11 +5,8 @@ import 'package:latlong2/latlong.dart';
 import 'package:greencircle/features/location/models/safe_zone.dart';
 import 'package:greencircle/core/theme/app_colors.dart';
 
-// Пресеты названий — только для новой зоны, подставляют имя,
-// радиус выбирается отдельно
 const _zoneNamePresets = ['Дом', 'Школа', 'Работа', 'Спортзал', 'Магазин'];
 
-// Пресеты радиуса, метров. Шаг слайдера — 50, поэтому значения кратны ему
 const _radiusPresets = [50, 100, 150, 200, 300, 500, 1000];
 
 const double _minRadius = 50;
@@ -28,8 +25,6 @@ String _radiusHint(int meters) {
   return 'Несколько кварталов — широкая зона';
 }
 
-// Ячейка-пилюля для пресетов. Выбранная заливается мятным,
-// остальные — белые с тонкой обводкой
 class _PresetCell extends StatelessWidget {
   const _PresetCell({
     required this.label,
@@ -84,11 +79,8 @@ class _ZoneDialogContent extends StatelessWidget {
   final double radius;
   final ValueChanged<double> onRadiusChanged;
 
-  // Пресеты названий показываем только при создании зоны
   final bool showNamePresets;
 
-  // Вызывается при тапе по имени-пресету: диалогу нужно перестроиться,
-  // чтобы подсветить выбранную ячейку
   final void Function(String name)? onNameSelected;
 
   @override
@@ -216,7 +208,6 @@ Future<void> showZoneEditDialog({
   required VoidCallback onRemove,
 }) {
   final nameController = TextEditingController(text: zone.name);
-  // Ровно текущий радиус зоны: никаких автоподстановок при открытии
   var radius = zone.radiusMeters.toDouble();
 
   return showDialog<void>(
