@@ -1,16 +1,19 @@
 import 'package:material_ui/material_ui.dart';
+
 import 'package:latlong2/latlong.dart';
 
 import 'package:greencircle/features/location/models/safe_zone.dart';
 import 'package:greencircle/core/theme/app_colors.dart';
 
-const _zonePresets = [
-  (name: 'Дом', radiusMeters: 200),
-  (name: 'Школа', radiusMeters: 300),
-  (name: 'Работа', radiusMeters: 400),
-  (name: 'Спортзал', radiusMeters: 200),
-  (name: 'Магазин', radiusMeters: 100),
-];
+// Пресеты названий — только для новой зоны, подставляют имя,
+// радиус выбирается отдельно
+const _zoneNamePresets = ['Дом', 'Школа', 'Работа', 'Спортзал', 'Магазин'];
+
+// Пресеты радиуса, метров. Шаг слайдера — 50, поэтому значения кратны ему
+const _radiusPresets = [50, 100, 150, 200, 300, 500, 1000];
+
+const double _minRadius = 50;
+const double _maxRadius = 1000;
 
 String _radiusHint(int meters) {
   if (meters <= 100) {
@@ -25,23 +28,76 @@ String _radiusHint(int meters) {
   return 'Несколько кварталов — широкая зона';
 }
 
+// Ячейка-пилюля для пресетов. Выбранная заливается мятным,
+// остальные — белые с тонкой обводкой
+class _PresetCell extends StatelessWidget {
+  const _PresetCell({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: selected ? AppColors.mint : Colors.white,
+      borderRadius: BorderRadius.circular(20),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: selected ? AppColors.mint : Colors.black12,
+            ),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: selected ? Colors.white : AppColors.primaryText,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _ZoneDialogContent extends StatelessWidget {
   const _ZoneDialogContent({
     required this.nameController,
     required this.radius,
     required this.onRadiusChanged,
-    required this.onPresetSelected,
+    required this.showNamePresets,
+    this.onNameSelected,
   });
 
   final TextEditingController nameController;
   final double radius;
   final ValueChanged<double> onRadiusChanged;
-  final void Function(String name, int radiusMeters) onPresetSelected;
+
+  // Пресеты названий показываем только при создании зоны
+  final bool showNamePresets;
+
+  // Вызывается при тапе по имени-пресету: диалогу нужно перестроиться,
+  // чтобы подсветить выбранную ячейку
+  final void Function(String name)? onNameSelected;
 
   @override
   Widget build(BuildContext context) {
+    final rounded = radius.round();
+
     return Column(
       mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         TextField(
           controller: nameController,
@@ -51,24 +107,24 @@ class _ZoneDialogContent extends StatelessWidget {
             counterText: '',
           ),
         ),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final preset in _zonePresets)
-              ActionChip(
-                label: Text(preset.name),
-                onPressed: () => onPresetSelected(
-                  preset.name,
-                  preset.radiusMeters,
+        if (showNamePresets) ...[
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final name in _zoneNamePresets)
+                _PresetCell(
+                  label: name,
+                  selected: nameController.text == name,
+                  onTap: () => onNameSelected?.call(name),
                 ),
-              ),
-          ],
-        ),
+            ],
+          ),
+        ],
         const SizedBox(height: 8),
         Text(
-          'Радиус: ${radius.round()} м',
+          'Радиус: $rounded м',
           style: const TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.w600,
@@ -77,13 +133,26 @@ class _ZoneDialogContent extends StatelessWidget {
         ),
         Slider(
           value: radius,
-          min: 50,
-          max: 1000,
+          min: _minRadius,
+          max: _maxRadius,
           divisions: 19,
           onChanged: onRadiusChanged,
         ),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final preset in _radiusPresets)
+              _PresetCell(
+                label: '$preset м',
+                selected: rounded == preset,
+                onTap: () => onRadiusChanged(preset.toDouble()),
+              ),
+          ],
+        ),
+        const SizedBox(height: 8),
         Text(
-          _radiusHint(radius.round()),
+          _radiusHint(rounded),
           style: const TextStyle(
             fontSize: 12,
             color: Colors.black45,
@@ -110,11 +179,10 @@ Future<void> showZoneCreateDialog({
         content: _ZoneDialogContent(
           nameController: nameController,
           radius: radius,
+          showNamePresets: true,
           onRadiusChanged: (value) => setDialogState(() => radius = value),
-          onPresetSelected: (name, meters) => setDialogState(() {
-            nameController.text = name;
-            radius = meters.toDouble();
-          }),
+          onNameSelected: (name) =>
+              setDialogState(() => nameController.text = name),
         ),
         actions: [
           TextButton(
@@ -148,6 +216,7 @@ Future<void> showZoneEditDialog({
   required VoidCallback onRemove,
 }) {
   final nameController = TextEditingController(text: zone.name);
+  // Ровно текущий радиус зоны: никаких автоподстановок при открытии
   var radius = zone.radiusMeters.toDouble();
 
   return showDialog<void>(
@@ -158,11 +227,8 @@ Future<void> showZoneEditDialog({
         content: _ZoneDialogContent(
           nameController: nameController,
           radius: radius,
+          showNamePresets: false,
           onRadiusChanged: (value) => setDialogState(() => radius = value),
-          onPresetSelected: (name, meters) => setDialogState(() {
-            nameController.text = name;
-            radius = meters.toDouble();
-          }),
         ),
         actions: [
           TextButton(
