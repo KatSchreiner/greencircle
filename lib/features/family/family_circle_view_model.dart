@@ -209,6 +209,11 @@ class FamilyCircleViewModel extends ChangeNotifier {
     }
   }
 
+  void closeMemberCard() {
+    openMemberIndex = null;
+    notifyListeners();
+  }
+
   void pulseMyLocation() {
     myLocationPulse++;
     notifyListeners();

@@ -6,7 +6,7 @@ import 'package:greencircle/features/chat/screens/family_chat_screen.dart';
 import 'package:greencircle/features/settings/screens/notifications_screen.dart';
 import 'package:greencircle/features/settings/screens/settings_screen.dart';
 import 'package:greencircle/features/location/screens/location_history_screen.dart';
-import 'package:greencircle/features/location/models/safe_zone.dart';
+import 'package:greencircle/features/location/models/history_point.dart';
 import 'package:greencircle/features/family/models/member.dart';
 import 'package:greencircle/core/theme/app_colors.dart';
 import 'package:greencircle/features/family/repositories/family_repository.dart';
@@ -16,10 +16,6 @@ import 'package:greencircle/features/family/widgets/zone_dialogs.dart';
 import 'package:greencircle/features/family/widgets/sos_button.dart';
 import 'package:greencircle/features/family/widgets/member_sheet.dart';
 import 'package:greencircle/features/family/widgets/member_avatar_column.dart';
-import 'package:greencircle/features/location/models/history_point.dart';
-import 'package:greencircle/features/location/repositories/location_history_repository.dart';
-import 'package:greencircle/features/location/repositories/safe_zone_repository.dart';
-
 
 class FamilyCircleScreen extends StatefulWidget {
   const FamilyCircleScreen({super.key});
@@ -41,7 +37,8 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
   final DraggableScrollableController _sheetController =
   DraggableScrollableController();
 
-  static const double _collapsedSheetSize = 0.32;
+  static const double _collapsedSheetSize = 0.15;
+  static const double _middleSheetSize = 0.28;
 
   bool _isSheetExpanded = false;
 
@@ -137,7 +134,6 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
   }
 
   Widget _buildBottomArea() {
-
     final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
 
     return Positioned(
@@ -148,17 +144,26 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
         mainAxisSize: MainAxisSize.min,
         children: [
           SizedBox(
-            height: 280,
+            height: MediaQuery.sizeOf(context).height * 0.75,
             child: DraggableScrollableSheet(
               controller: _sheetController,
               initialChildSize: _collapsedSheetSize,
               minChildSize: _collapsedSheetSize,
               maxChildSize: _vm.openMemberIndex == null
-                  ? _collapsedSheetSize
+                  ? _middleSheetSize
                   : 1.0,
               snap: true,
-              snapSizes: const [_collapsedSheetSize],
+              snapSizes: const [
+                _collapsedSheetSize,
+                _middleSheetSize,
+              ],
+
               builder: (context, scrollController) {
+                if (_sheetController.isAttached) {
+                  debugPrint('sheet size: ${_sheetController.size}, '
+                      'openMemberIndex: ${_vm.openMemberIndex}');
+                }
+
                 return Container(
                   decoration: const BoxDecoration(
                     color: Colors.white,
@@ -236,7 +241,6 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
       ),
     );
   }
-
 
   List<Marker> get _memberMarkers {
     return [
@@ -361,7 +365,6 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                         color: Colors.white,
                       ),
                     ),
-                    // Бейдж с инициалами тех, кто внутри зоны
                     if (_vm.membersInZone(zone).isNotEmpty)
                       Positioned(
                         right: -6,
@@ -444,12 +447,16 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                     onTap: (tapPosition, point) {
                       if (_vm.movingZoneId != null) {
                         _vm.moveZoneCenterTo(point);
-                      }  else if (_vm.isPlacingZone) {
+                      } else if (_vm.isPlacingZone) {
                         showZoneCreateDialog(
                           context: context,
                           point: point,
-                          onSave: (name, radius) => _vm.addZone(name, point, radius),
+                          onSave: (name, radius) =>
+                              _vm.addZone(name, point, radius),
                         );
+                      } else {
+                        _vm.closeMemberCard();
+                        _collapseSheet();
                       }
                     },
                   ),
@@ -585,7 +592,11 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                 selectedIndex: _vm.selectedMemberIndex,
                 onMemberTap: (index) {
                   _vm.openMemberCard(index);
-                  _collapseSheet();
+                  _sheetController.animateTo(
+                    _middleSheetSize,
+                    duration: const Duration(milliseconds: 250),
+                    curve: Curves.easeOut,
+                  );
                 },
               ),
 
