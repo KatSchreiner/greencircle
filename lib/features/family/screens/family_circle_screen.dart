@@ -82,15 +82,11 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
     );
   }
 
-  // История пока пишется только для своей позиции (стрим геолокации).
-  // Для других участников трека нет — бэкенд ещё не подключён.
-  List<LatLng> _historyPointsFor(int index) {
+  List<HistoryPoint> _historyPointsFor(int index) {
     if (index != 0) {
       return const [];
     }
-    return [
-      for (final p in _vm.repository.historyRepository.history) p.point,
-    ];
+    return _vm.repository.historyRepository.history;
   }
 
   void _flyTo(LatLng target) {

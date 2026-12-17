@@ -4,6 +4,7 @@ import 'package:latlong2/latlong.dart';
 
 import 'package:greencircle/features/family/models/member.dart';
 import 'package:greencircle/features/family/repositories/family_repository.dart';
+import 'package:greencircle/features/location/models/history_point.dart';
 import 'package:greencircle/core/theme/app_colors.dart';
 
 /// Контент нижней панели.
@@ -34,8 +35,12 @@ class MemberSheetContent extends StatelessWidget {
   final LatLng? memberPoint;
   final void Function(int index)? onSelectMember;
 
-  /// Точки маршрута участника за день, от старых к новым
-  final List<LatLng> historyPoints;
+  /// История участника за день, от старых к новым
+  final List<HistoryPoint> historyPoints;
+
+  List<LatLng> get _trackPoints => [
+    for (final p in historyPoints) p.point,
+  ];
 
   @override
   Widget build(BuildContext context) {
@@ -45,8 +50,8 @@ class MemberSheetContent extends StatelessWidget {
 
     final openIndex = openMemberIndex;
     if (openIndex != null && openIndex < repository.members.length) {
-      return _buildMemberCard(context, repository.members[openIndex],
-          openIndex);
+      return _buildMemberCard(
+          context, repository.members[openIndex], openIndex);
     }
 
     final collapsedIndex = selectedMemberIndex;
@@ -164,9 +169,10 @@ class MemberSheetContent extends StatelessWidget {
               borderRadius: BorderRadius.circular(16),
               child: SizedBox(
                 height: 140,
-                // ValueKey пересоздаёт карту при смене точки —
-                // она всегда центрирована на участнике
-                key: ValueKey(point),
+                // Ключ по участнику, а не по точке: карта создаётся один раз
+                // и живёт, пока открыт этот участник — маршрут на ней
+                // только наращивается, камера не дёргается
+                key: ValueKey('mini_map_$index'),
                 child: FlutterMap(
                   options: MapOptions(
                     initialCenter: point,
@@ -185,9 +191,9 @@ class MemberSheetContent extends StatelessWidget {
                     ),
                     PolylineLayer(
                       polylines: [
-                        if (historyPoints.length > 1)
+                        if (_trackPoints.length > 1)
                           Polyline(
-                            points: historyPoints,
+                            points: _trackPoints,
                             strokeWidth: 4,
                             color: AppColors.mint,
                           ),
@@ -196,9 +202,9 @@ class MemberSheetContent extends StatelessWidget {
                     MarkerLayer(
                       markers: [
                         // Точка старта маршрута
-                        if (historyPoints.isNotEmpty)
+                        if (_trackPoints.isNotEmpty)
                           Marker(
-                            point: historyPoints.first,
+                            point: _trackPoints.first,
                             width: 14,
                             height: 14,
                             alignment: Alignment.center,
@@ -264,7 +270,7 @@ class MemberSheetContent extends StatelessWidget {
         builder: (_) => _MemberHistoryMapScreen(
           memberName: member.name,
           currentPoint: memberPoint!,
-          historyPoints: historyPoints,
+          history: historyPoints,
         ),
       ),
     );
@@ -315,88 +321,205 @@ class MemberSheetContent extends StatelessWidget {
   }
 }
 
-/// Большая карта с историей перемещений участника за день
+/// Большая карта с историей перемещений участника за день:
+/// маршрут + окошко с адресами, где человек был
 class _MemberHistoryMapScreen extends StatelessWidget {
   const _MemberHistoryMapScreen({
     required this.memberName,
     required this.currentPoint,
-    required this.historyPoints,
+    required this.history,
   });
 
   final String memberName;
   final LatLng currentPoint;
-  final List<LatLng> historyPoints;
+  final List<HistoryPoint> history;
+
+  List<LatLng> get _trackPoints => [
+    for (final p in history) p.point,
+  ];
+
+  String _formatTime(DateTime time) {
+    final hh = time.hour.toString().padLeft(2, '0');
+    final mm = time.minute.toString().padLeft(2, '0');
+    return '$hh:$mm';
+  }
 
   @override
   Widget build(BuildContext context) {
-    final hasTrack = historyPoints.length > 1;
+    final hasTrack = _trackPoints.length > 1;
+    final screenHeight = MediaQuery.sizeOf(context).height;
+
+    // Свежие точки сверху
+    final shown = history.reversed.toList();
 
     return Scaffold(
       appBar: AppBar(
         title: Text('История: $memberName'),
       ),
-      body: FlutterMap(
-        options: MapOptions(
-          initialCenter: currentPoint,
-          initialZoom: 15,
-          // При наличии маршрута — вписываем весь трек в экран
-          initialCameraFit: hasTrack
-              ? CameraFit.bounds(
-            bounds: LatLngBounds.fromPoints(historyPoints),
-            padding: const EdgeInsets.all(48),
-          )
-              : null,
-        ),
+      body: Stack(
         children: [
-          TileLayer(
-            urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-            userAgentPackageName: 'com.example.green_circle',
-          ),
-          PolylineLayer(
-            polylines: [
-              if (hasTrack)
-                Polyline(
-                  points: historyPoints,
-                  strokeWidth: 5,
-                  color: AppColors.mint,
-                ),
-            ],
-          ),
-          MarkerLayer(
-            markers: [
-              // Точка старта маршрута
-              if (historyPoints.isNotEmpty)
-                Marker(
-                  point: historyPoints.first,
-                  width: 16,
-                  height: 16,
-                  alignment: Alignment.center,
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: Colors.grey[400],
-                      shape: BoxShape.circle,
-                      border: Border.all(color: Colors.white, width: 2),
+          FlutterMap(
+            options: MapOptions(
+              initialCenter: currentPoint,
+              initialZoom: 15,
+              // При наличии маршрута — вписываем весь трек в экран
+              initialCameraFit: hasTrack
+                  ? CameraFit.bounds(
+                bounds: LatLngBounds.fromPoints(_trackPoints),
+                padding: const EdgeInsets.all(48),
+              )
+                  : null,
+            ),
+            children: [
+              TileLayer(
+                urlTemplate:
+                'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                userAgentPackageName: 'com.example.green_circle',
+              ),
+              PolylineLayer(
+                polylines: [
+                  if (hasTrack)
+                    Polyline(
+                      points: _trackPoints,
+                      strokeWidth: 5,
+                      color: AppColors.mint,
+                    ),
+                ],
+              ),
+              MarkerLayer(
+                markers: [
+                  // Точка старта маршрута
+                  if (_trackPoints.isNotEmpty)
+                    Marker(
+                      point: _trackPoints.first,
+                      width: 16,
+                      height: 16,
+                      alignment: Alignment.center,
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: Colors.grey[400],
+                          shape: BoxShape.circle,
+                          border:
+                          Border.all(color: Colors.white, width: 2),
+                        ),
+                      ),
+                    ),
+                  // Текущая позиция
+                  Marker(
+                    point: currentPoint,
+                    width: 28,
+                    height: 28,
+                    alignment: Alignment.center,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: AppColors.mint,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Colors.white, width: 3),
+                        boxShadow: const [
+                          BoxShadow(color: Colors.black26, blurRadius: 6),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-              // Текущая позиция
-              Marker(
-                point: currentPoint,
-                width: 28,
-                height: 28,
-                alignment: Alignment.center,
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: AppColors.mint,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: Colors.white, width: 3),
-                    boxShadow: const [
-                      BoxShadow(color: Colors.black26, blurRadius: 6),
-                    ],
-                  ),
-                ),
+                ],
               ),
             ],
+          ),
+
+          // Окошко с адресами, где человек был
+          Positioned(
+            left: 12,
+            right: 12,
+            bottom: 12,
+            child: Container(
+              constraints: BoxConstraints(maxHeight: screenHeight * 0.35),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: const [
+                  BoxShadow(color: Colors.black26, blurRadius: 10),
+                ],
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 36,
+                      height: 4,
+                      margin: const EdgeInsets.only(top: 8, bottom: 8),
+                      decoration: BoxDecoration(
+                        color: Colors.black12,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Row(
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            'Где был(а) сегодня',
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.primaryText,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          '${shown.length} точек',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: Colors.grey[600],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Flexible(
+                    child: ListView(
+                      shrinkWrap: true,
+                      padding: const EdgeInsets.only(bottom: 8),
+                      children: [
+                        for (final item in shown)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 6,
+                            ),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  _formatTime(item.timestamp),
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: Colors.grey[600],
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Text(
+                                    item.address ?? 'Адрес уточняется',
+                                    style: const TextStyle(
+                                      fontSize: 13,
+                                      color: AppColors.primaryText,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
         ],
       ),
