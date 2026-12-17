@@ -37,8 +37,10 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
   final DraggableScrollableController _sheetController =
   DraggableScrollableController();
 
+  // Ступени раскрытия карточки:
+  // 1 — свёрнутая, 2 — промежуточная, 3 — на весь экран (карточка участника)
   static const double _collapsedSheetSize = 0.15;
-  static const double _middleSheetSize = 0.28;
+  static const double _middleSheetSize = 0.4;
 
   bool _isSheetExpanded = false;
 
@@ -157,7 +159,6 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                 _collapsedSheetSize,
                 _middleSheetSize,
               ],
-
               builder: (context, scrollController) {
                 if (_sheetController.isAttached) {
                   debugPrint('sheet size: ${_sheetController.size}, '
@@ -233,6 +234,7 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
             ),
             onZoneToggle: _vm.toggleZoneMode,
           ),
+          // Подложка под системный зазор того же цвета, что и панель
           Container(
             color: Colors.white,
             height: bottomInset,
@@ -365,6 +367,7 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                         color: Colors.white,
                       ),
                     ),
+                    // Бейдж с инициалами тех, кто внутри зоны
                     if (_vm.membersInZone(zone).isNotEmpty)
                       Positioned(
                         right: -6,
@@ -455,7 +458,8 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                               _vm.addZone(name, point, radius),
                         );
                       } else {
-                        _vm.closeMemberCard();
+                        // Тап по карте — просто сворачиваем панель,
+                        // выбранный участник сохраняется
                         _collapseSheet();
                       }
                     },
@@ -591,12 +595,22 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                 members: _vm.members,
                 selectedIndex: _vm.selectedMemberIndex,
                 onMemberTap: (index) {
-                  _vm.openMemberCard(index);
-                  _sheetController.animateTo(
-                    _middleSheetSize,
-                    duration: const Duration(milliseconds: 250),
-                    curve: Curves.easeOut,
-                  );
+                  final isSameOpen =
+                      _vm.selectedMemberIndex == index &&
+                          _vm.openMemberIndex != null;
+
+                  if (isSameOpen) {
+                    // Повторный тап по той же аватарке — закрыть карточку
+                    _vm.closeMemberCard();
+                    _collapseSheet();
+                  } else {
+                    _vm.openMemberCard(index);
+                    _sheetController.animateTo(
+                      _middleSheetSize,
+                      duration: const Duration(milliseconds: 250),
+                      curve: Curves.easeOut,
+                    );
+                  }
                 },
               ),
 
