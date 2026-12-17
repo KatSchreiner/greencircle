@@ -6,410 +6,299 @@ import 'package:greencircle/features/family/models/member.dart';
 import 'package:greencircle/features/family/repositories/family_repository.dart';
 import 'package:greencircle/core/theme/app_colors.dart';
 
+/// Контент нижней панели.
+/// Карточка выбранного участника строится всегда, пока он выбран —
+/// высота видимой части зависит только от ступени панели.
 class MemberSheetContent extends StatelessWidget {
   const MemberSheetContent({
     super.key,
     required this.repository,
     required this.isPlacingZone,
     required this.openMemberIndex,
-    required this.isExpanded,
+    required this.memberPoint,
     required this.onExpand,
-    required this.onOpenFullHistory,
-    required this.onOtherMemberHistory,
+    this.onSelectMember,
   });
 
   final FamilyRepository repository;
   final bool isPlacingZone;
   final int? openMemberIndex;
-  final bool isExpanded;
+  final LatLng? memberPoint;
   final VoidCallback onExpand;
-
-  final VoidCallback onOpenFullHistory;
-
-  final void Function(String memberName) onOtherMemberHistory;
+  final void Function(int index)? onSelectMember;
 
   @override
   Widget build(BuildContext context) {
     if (isPlacingZone) {
-      return Container(
-        margin: const EdgeInsets.fromLTRB(12, 4, 12, 20),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: BoxDecoration(
-          color: AppColors.mint.withValues(alpha: 0.25),
-          borderRadius: BorderRadius.circular(14),
-        ),
-        child: const Row(
+      return _buildHint('Коснись карты, чтобы поставить зону');
+    }
+
+    final index = openMemberIndex;
+    if (index == null || index >= repository.members.length) {
+      return _buildOverview();
+    }
+
+    return _buildMemberCard(repository.members[index], index);
+  }
+
+  Widget _buildOverview() {
+    final members = repository.members;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Text(
+            'Мой круг',
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+              color: AppColors.primaryText,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Выбери участника, чтобы увидеть карточку',
+            style: TextStyle(
+              fontSize: 13,
+              color: Colors.grey[600],
+            ),
+          ),
+          const SizedBox(height: 12),
+          for (var i = 0; i < members.length; i++)
+            _buildMemberRow(members[i], i),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMemberRow(Member member, int index) {
+    final insideZones = _zonesFor(member);
+
+    return InkWell(
+      onTap: () => onSelectMember?.call(index),
+      borderRadius: BorderRadius.circular(12),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Row(
           children: [
-            Icon(Icons.shield_outlined, size: 20, color: AppColors.primaryText),
-            SizedBox(width: 8),
-            Expanded(
+            Container(
+              width: 36,
+              height: 36,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: AppColors.mint.withValues(alpha: 0.2),
+                shape: BoxShape.circle,
+              ),
               child: Text(
-                'Коснись карты, чтобы выбрать центр зоны',
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
+                member.initials,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
                   color: AppColors.primaryText,
                 ),
               ),
             ),
-          ],
-        ),
-      );
-    }
-
-    final index = openMemberIndex;
-
-    if (index == null) {
-      return const Padding(
-        padding: EdgeInsets.fromLTRB(16, 4, 16, 20),
-        child: Row(
-          children: [
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Мой круг',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
+                    member.name,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
                       color: AppColors.primaryText,
                     ),
                   ),
                   Text(
-                    'Тапни по аватару, чтобы выбрать участника',
-                    style: TextStyle(fontSize: 12, color: Colors.black45),
+                    insideZones.isEmpty
+                        ? 'Вне зон'
+                        : 'В зоне: ${insideZones.join(', ')}',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Colors.grey[600],
+                    ),
                   ),
                 ],
               ),
             ),
+            _buildBattery(member.battery),
+            const SizedBox(width: 4),
+            const Icon(
+              Icons.chevron_right,
+              color: AppColors.primaryText,
+            ),
           ],
         ),
-      );
-    }
+      ),
+    );
+  }
 
-    final member = repository.members[index];
-    final isSelf = index == 0;
-
-    if (!isExpanded) {
-      return GestureDetector(
-        onTap: onExpand,
-        behavior: HitTestBehavior.opaque,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
-          child: Row(
-            children: [
-              _AvatarBadge(initials: member.initials, size: 44),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      member.name,
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.primaryText,
-                      ),
-                    ),
-                    Text(
-                      member.address,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: Colors.black45,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              BatteryIndicator(battery: member.battery),
-            ],
-          ),
-        ),
-      );
-    }
+  Widget _buildMemberCard(Member member, int index) {
+    final point = memberPoint;
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
         children: [
           Row(
             children: [
-              _AvatarBadge(initials: member.initials, size: 48),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      member.name,
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.primaryText,
-                      ),
-                    ),
-                    Text(
-                      member.address,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: Colors.black45,
-                      ),
-                    ),
-                  ],
+              Container(
+                width: 32,
+                height: 32,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: AppColors.mint.withValues(alpha: 0.2),
+                  shape: BoxShape.circle,
+                  border: Border.all(color: AppColors.mint, width: 1.5),
                 ),
-              ),
-              const SizedBox(width: 8),
-              BatteryIndicator(battery: member.battery),
-            ],
-          ),
-          if (isSelf)
-            SelfHistoryCard(
-              repository: repository,
-              onOpenFull: onOpenFullHistory,
-            )
-          else
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton(
-                onPressed: () => onOtherMemberHistory(member.name),
-                child: const Text(
-                  'Где был',
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
+                child: Text(
+                  member.initials,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
                     color: AppColors.primaryText,
                   ),
                 ),
               ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  index == 0 ? '${member.name}' : member.name,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.primaryText,
+                  ),
+                ),
+              ),
+              _buildBattery(member.battery),
+            ],
+          ),
+
+          if (point != null) ...[
+            const SizedBox(height: 12),
+            GestureDetector(
+              onTap: onExpand,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(16),
+                child: SizedBox(
+                  height: 140,
+                  key: ValueKey(point),
+                  child: FlutterMap(
+                    options: MapOptions(
+                      initialCenter: point,
+                      initialZoom: 15,
+                      interactionOptions: const InteractionOptions(
+                        flags: InteractiveFlag.none,
+                      ),
+                    ),
+                    children: [
+                      TileLayer(
+                        urlTemplate:
+                        'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                        userAgentPackageName: 'com.example.green_circle',
+                      ),
+                      MarkerLayer(
+                        markers: [
+                          Marker(
+                            point: point,
+                            width: 24,
+                            height: 24,
+                            alignment: Alignment.center,
+                            child: Container(
+                              decoration: BoxDecoration(
+                                color: AppColors.mint,
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: Colors.white,
+                                  width: 2,
+                                ),
+                                boxShadow: const [
+                                  BoxShadow(
+                                    color: Colors.black26,
+                                    blurRadius: 4,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ),
+          ],
+
+          const SizedBox(height: 8),
+          Text(
+            'Коснись мини-карты, чтобы раскрыть на весь экран',
+            style: TextStyle(
+              fontSize: 12,
+              color: Colors.grey[600],
+            ),
+          ),
         ],
       ),
     );
   }
-}
 
-class _AvatarBadge extends StatelessWidget {
-  const _AvatarBadge({required this.initials, required this.size});
+  Widget _buildBattery(int level) {
+    final IconData icon;
+    final Color color;
 
-  final String initials;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.mint, width: 2),
-        boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 6)],
-      ),
-      alignment: Alignment.center,
-      child: Text(
-        initials,
-        style: const TextStyle(
-          fontSize: 18,
-          fontWeight: FontWeight.w700,
-          color: AppColors.primaryText,
-        ),
-      ),
-    );
-  }
-}
-
-class BatteryIndicator extends StatelessWidget {
-  const BatteryIndicator({super.key, required this.battery});
-
-  final int battery;
-
-  @override
-  Widget build(BuildContext context) {
-    final isLow = battery <= 20;
+    if (level >= 50) {
+      icon = Icons.battery_full;
+      color = AppColors.mint;
+    } else if (level >= 20) {
+      icon = Icons.battery_4_bar;
+      color = Colors.orange;
+    } else {
+      icon = Icons.battery_1_bar;
+      color = Colors.redAccent;
+    }
 
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(
-          isLow ? Icons.battery_alert_rounded : Icons.battery_5_bar_rounded,
-          size: 20,
-          color: isLow ? Colors.redAccent : Colors.black45,
-        ),
-        const SizedBox(width: 4),
+        Icon(icon, size: 18, color: color),
         Text(
-          '$battery%',
+          '$level%',
           style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w700,
-            color: isLow ? Colors.redAccent : AppColors.primaryText,
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: color,
           ),
         ),
       ],
     );
   }
-}
 
-class SelfHistoryCard extends StatelessWidget {
-  const SelfHistoryCard({
-    super.key,
-    required this.repository,
-    required this.onOpenFull,
-  });
-
-  final FamilyRepository repository;
-  final VoidCallback onOpenFull;
-
-  String _formatTime(DateTime time) {
-    final hour = time.hour.toString().padLeft(2, '0');
-    final minute = time.minute.toString().padLeft(2, '0');
-    return '$hour:$minute';
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final points = repository.historyForDay(DateTime.now());
-
-    final stays = repository.staysForDay(DateTime.now());
-
-    if (points.isEmpty) {
-      return const Padding(
-        padding: EdgeInsets.only(top: 8),
-        child: Text(
-          'Пока пусто: пройдись — маршрут за сегодня появится здесь',
-          style: TextStyle(fontSize: 12, color: Colors.black45),
-        ),
-      );
-    }
-
-    final polylinePoints = [for (final item in points) item.point];
-
-    final unique = polylinePoints.toSet().toList();
-    final isDegenerate =
-        unique.length == 1 ||
-        const Distance().as(LengthUnit.Meter, unique.first, unique.last) < 50;
-
-    final timeRange =
-        'с ${_formatTime(points.first.timestamp)} до ${_formatTime(points.last.timestamp)}';
-
+  Widget _buildHint(String text) {
     return Padding(
-      padding: const EdgeInsets.only(top: 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          GestureDetector(
-            onTap: onOpenFull,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(14),
-              child: SizedBox(
-                height: 160,
-                width: double.infinity,
-                child: FlutterMap(
-                  options: MapOptions(
-                    initialCenter: polylinePoints.last,
-                    initialZoom: 15,
-                    minZoom: 3,
-                    maxZoom: 18,
-                    initialCameraFit: (!isDegenerate && unique.length > 1)
-                        ? CameraFit.bounds(
-                            bounds: LatLngBounds.fromPoints(unique),
-                            padding: const EdgeInsets.all(24),
-                          )
-                        : null,
-                    interactionOptions: const InteractionOptions(
-                      flags: InteractiveFlag.none,
-                    ),
-                    onTap: (_, __) => onOpenFull(),
-                  ),
-                  children: [
-                    TileLayer(
-                      urlTemplate:
-                          'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                      userAgentPackageName: 'com.example.green_circle',
-                    ),
-                    PolylineLayer(
-                      polylines: [
-                        Polyline(
-                          points: polylinePoints,
-                          strokeWidth: 4,
-                          color: AppColors.mint.withValues(alpha: 0.8),
-                        ),
-                      ],
-                    ),
-                    MarkerLayer(
-                      markers: [
-                        Marker(
-                          point: polylinePoints.last,
-                          width: 20,
-                          height: 20,
-                          alignment: Alignment.center,
-                          child: Container(
-                            decoration: BoxDecoration(
-                              color: AppColors.mint,
-                              shape: BoxShape.circle,
-                              border: Border.all(color: Colors.white, width: 2),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          if (stays.isNotEmpty) ...[
-            const Text(
-              'Побывал',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: AppColors.primaryText,
-              ),
-            ),
-            const SizedBox(height: 4),
-            for (final stay in stays)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 4),
-                child: Row(
-                  children: [
-                    Text(
-                      '${_formatTime(stay.start)}–${_formatTime(stay.end)}',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.primaryText,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        stay.zoneName,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: Colors.black45,
-                        ),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-          ],
-          const SizedBox(height: 4),
-          Text(
-            '${points.length} точек за сегодня, $timeRange',
-            style: const TextStyle(fontSize: 12, color: Colors.black45),
-          ),
-        ],
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: 12,
+          color: Colors.grey[600],
+        ),
       ),
     );
+  }
+
+  List<String> _zonesFor(Member member) {
+    return [
+      for (final zone in repository.zones)
+        if (member.point != null && zone.contains(member.point!)) zone.name,
+    ];
   }
 }

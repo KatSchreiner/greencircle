@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
@@ -37,12 +39,14 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
   final DraggableScrollableController _sheetController =
   DraggableScrollableController();
 
-  // Ступени раскрытия карточки:
-  // 1 — свёрнутая, 2 — промежуточная, 3 — на весь экран (карточка участника)
-  static const double _collapsedSheetSize = 0.15;
+  static const double _collapsedHeaderPx = 64;
   static const double _middleSheetSize = 0.4;
 
-  bool _isSheetExpanded = false;
+  double get _collapsedSheetSize {
+    final sheetHeight = MediaQuery.sizeOf(context).height * 0.75;
+    final collapsed = _collapsedHeaderPx / sheetHeight;
+    return math.min(math.max(collapsed, 0.05), _middleSheetSize);
+  }
 
   void _showMessage(String message) {
     if (!mounted) {
@@ -69,13 +73,13 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
     );
   }
 
-  void _onSheetChanged() {
-    final expanded = _sheetController.size >= 0.95;
-    if (expanded != _isSheetExpanded) {
-      setState(() {
-        _isSheetExpanded = expanded;
-      });
-    }
+  void _openMember(int index) {
+    _vm.openMemberCard(index);
+    _sheetController.animateTo(
+      _middleSheetSize,
+      duration: const Duration(milliseconds: 250),
+      curve: Curves.easeOut,
+    );
   }
 
   void _flyTo(LatLng target) {
@@ -113,7 +117,6 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
   @override
   void initState() {
     super.initState();
-    _sheetController.addListener(_onSheetChanged);
 
     _vm.onMessage = _showMessage;
     _vm.onFlyTo = _flyTo;
@@ -128,7 +131,6 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
     _vm.onMessage = null;
     _vm.onFlyTo = null;
     _vm.dispose();
-    _sheetController.removeListener(_onSheetChanged);
     _sheetController.dispose();
     _flyController?.dispose();
     _mapController.dispose();
@@ -155,16 +157,11 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                   ? _middleSheetSize
                   : 1.0,
               snap: true,
-              snapSizes: const [
+              snapSizes: [
                 _collapsedSheetSize,
                 _middleSheetSize,
               ],
               builder: (context, scrollController) {
-                if (_sheetController.isAttached) {
-                  debugPrint('sheet size: ${_sheetController.size}, '
-                      'openMemberIndex: ${_vm.openMemberIndex}');
-                }
-
                 return Container(
                   decoration: const BoxDecoration(
                     color: Colors.white,
@@ -195,25 +192,14 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                         repository: _vm.repository,
                         isPlacingZone: _vm.isPlacingZone,
                         openMemberIndex: _vm.openMemberIndex,
-                        isExpanded: _isSheetExpanded,
+                        memberPoint: _vm.openMemberIndex == null
+                            ? null
+                            : (_vm.openMemberIndex == 0
+                            ? _vm.myLocation
+                            : _vm.repository
+                            .members[_vm.openMemberIndex!].point),
                         onExpand: _expandSheet,
-                        onOpenFullHistory: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => LocationHistoryScreen(
-                                historyRepository:
-                                _vm.repository.historyRepository,
-                                zoneRepository:
-                                _vm.repository.zoneRepository,
-                              ),
-                            ),
-                          );
-                        },
-                        onOtherMemberHistory: (name) => _showMessage(
-                          'История перемещений $name — подключим, '
-                              'когда будет бэкенд',
-                        ),
+                        onSelectMember: _openMember,
                       ),
                     ],
                   ),
@@ -234,7 +220,6 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
             ),
             onZoneToggle: _vm.toggleZoneMode,
           ),
-          // Подложка под системный зазор того же цвета, что и панель
           Container(
             color: Colors.white,
             height: bottomInset,
@@ -301,7 +286,7 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
             height: 36,
             alignment: Alignment.center,
             child: GestureDetector(
-              onTap: () => _vm.openMemberCard(_vm.members.indexOf(member)),
+              onTap: () => _openMember(_vm.members.indexOf(member)),
               child: Container(
                 decoration: BoxDecoration(
                   color: Colors.white,
@@ -458,8 +443,6 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                               _vm.addZone(name, point, radius),
                         );
                       } else {
-                        // Тап по карте — просто сворачиваем панель,
-                        // выбранный участник сохраняется
                         _collapseSheet();
                       }
                     },
@@ -600,16 +583,10 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                           _vm.openMemberIndex != null;
 
                   if (isSameOpen) {
-                    // Повторный тап по той же аватарке — закрыть карточку
                     _vm.closeMemberCard();
                     _collapseSheet();
                   } else {
-                    _vm.openMemberCard(index);
-                    _sheetController.animateTo(
-                      _middleSheetSize,
-                      duration: const Duration(milliseconds: 250),
-                      curve: Curves.easeOut,
-                    );
+                    _openMember(index);
                   }
                 },
               ),
