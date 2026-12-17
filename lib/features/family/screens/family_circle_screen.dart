@@ -16,6 +16,10 @@ import 'package:greencircle/features/family/widgets/zone_dialogs.dart';
 import 'package:greencircle/features/family/widgets/sos_button.dart';
 import 'package:greencircle/features/family/widgets/member_sheet.dart';
 import 'package:greencircle/features/family/widgets/member_avatar_column.dart';
+import 'package:greencircle/features/location/models/history_point.dart';
+import 'package:greencircle/features/location/repositories/location_history_repository.dart';
+import 'package:greencircle/features/location/repositories/safe_zone_repository.dart';
+
 
 class FamilyCircleScreen extends StatefulWidget {
   const FamilyCircleScreen({super.key});
@@ -190,7 +194,10 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                                 context,
                                 MaterialPageRoute(
                                   builder: (_) => LocationHistoryScreen(
-                                    repository: _vm.repository,
+                                    historyRepository:
+                                    _vm.repository.historyRepository,
+                                    zoneRepository:
+                                    _vm.repository.zoneRepository,
                                   ),
                                 ),
                               );

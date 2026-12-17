@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
+import 'package:geocoding/geocoding.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -8,13 +10,16 @@ import '../models/history_point.dart';
 import '../models/stay.dart';
 import 'safe_zone_repository.dart';
 
-class LocationHistoryRepository {
+class LocationHistoryRepository extends ChangeNotifier {
   static const _key = 'location_history';
 
   static const _historyLimit = 500;
 
   final SafeZoneRepository _zones;
   LocationHistoryRepository(this._zones);
+
+  // В geocoding 5.x геокодер — это класс, а не набор топ-функций
+  final Geocoding _geocoding = Geocoding();
 
   final List<HistoryPoint> _history = [];
 
@@ -23,30 +28,78 @@ class LocationHistoryRepository {
   Future<void> load() async {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_key);
-    if (raw == null) return;
+    if (raw != null) {
+      try {
+        final list = jsonDecode(raw) as List<dynamic>;
+        _history
+          ..clear()
+          ..addAll([
+            for (final item in list)
+              HistoryPoint.fromJson(item as Map<String, dynamic>),
+          ]);
+      } catch (_) {
+        _history.clear();
+      }
+    }
 
-    try {
-      final list = jsonDecode(raw) as List<dynamic>;
-      _history
-        ..clear()
-        ..addAll([
-          for (final item in list)
-            HistoryPoint.fromJson(item as Map<String, dynamic>),
-        ]);
-    } catch (_) {
-      _history.clear();
+    // Догеокодируем точки без адреса: свежие в первую очередь
+    for (final item in _history.reversed.take(30)) {
+      if (item.address == null) {
+        _resolveAddress(item);
+      }
     }
   }
 
   /// Вызывается из стрима геолокации — сам стрим уже прорежен
   /// по расстоянию (distanceFilter: 10).
   void addPoint(LatLng point) {
-    _history.add(HistoryPoint(point: point, timestamp: DateTime.now()));
+    final entry = HistoryPoint(point: point, timestamp: DateTime.now());
+    _history.add(entry);
 
     if (_history.length > _historyLimit) {
       _history.removeRange(0, _history.length - _historyLimit);
     }
     _save();
+    notifyListeners();
+
+    _resolveAddress(entry);
+  }
+
+  Future<void> _resolveAddress(HistoryPoint entry) async {
+    if (entry.address != null) return;
+
+    try {
+      final placemarks = await _geocoding.placemarkFromCoordinates(
+        entry.point.latitude,
+        entry.point.longitude,
+      );
+      final address =
+      _formatPlacemark(placemarks.isEmpty ? null : placemarks.first);
+
+      if (address == null || entry.address != null) return;
+
+      entry.address = address;
+      notifyListeners();
+    } catch (_) {
+      // Геокодер недоступен — подпись останется зоной или временем
+    }
+  }
+
+  /// Улица, дом — или город, если улицу понять не удалось
+  String? _formatPlacemark(Placemark? place) {
+    if (place == null) return null;
+
+    final street = (place.street ?? '').isNotEmpty
+        ? place.street!
+        : (place.thoroughfare ?? '');
+    final house = place.subThoroughfare ?? '';
+
+    if (street.isNotEmpty) {
+      return house.isEmpty ? street : '$street, $house';
+    }
+
+    final locality = place.locality ?? '';
+    return locality.isEmpty ? null : locality;
   }
 
   List<HistoryPoint> historyForDay(DateTime day) {

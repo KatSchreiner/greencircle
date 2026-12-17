@@ -1,7 +1,7 @@
 import 'package:latlong2/latlong.dart';
 
 class HistoryPoint {
-  const HistoryPoint({
+  HistoryPoint({
     required this.point,
     required this.timestamp,
     this.address,
@@ -12,7 +12,7 @@ class HistoryPoint {
 
   /// Название места или зоны. Заполняется, когда появится геокодер
   /// или бэкенд; пока список показывает время и попадание в зоны
-  final String? address;
+  String? address;
 
   Map<String, dynamic> toJson() => {
     'lat': point.latitude,

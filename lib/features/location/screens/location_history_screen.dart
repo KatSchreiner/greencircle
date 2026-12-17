@@ -1,18 +1,20 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:greencircle/core/theme/app_colors.dart';
-import 'package:greencircle/features/family/repositories/family_repository.dart';
-
+import 'package:greencircle/features/location/repositories/location_history_repository.dart';
+import 'package:greencircle/features/location/repositories/safe_zone_repository.dart';
 import 'package:latlong2/latlong.dart';
-
-import 'package:greencircle/features/location/models/safe_zone.dart';
-import 'package:greencircle/core/theme/app_colors.dart';
-import 'package:greencircle/features/family/repositories/family_repository.dart';
+import 'package:greencircle/features/location/models/history_point.dart';
 
 class LocationHistoryScreen extends StatefulWidget {
-  const LocationHistoryScreen({super.key, required this.repository});
+  const LocationHistoryScreen({
+    super.key,
+    required this.historyRepository,
+    required this.zoneRepository,
+  });
 
-  final FamilyRepository repository;
+  final LocationHistoryRepository historyRepository;
+  final SafeZoneRepository zoneRepository;
 
   @override
   State<LocationHistoryScreen> createState() => _LocationHistoryScreenState();
@@ -24,7 +26,10 @@ class _LocationHistoryScreenState extends State<LocationHistoryScreen> {
   final DraggableScrollableController _sheetController =
   DraggableScrollableController();
 
-  static const double _collapsedSize = 0.14;
+  // Лист стартует открытым: хронология сразу на виду,
+  // но карте остаётся достаточно места. Свёрнутая полоска — по желанию.
+  static const double _minSheetSize = 0.14;
+  static const double _openSheetSize = 0.38;
 
   void _flyTo(LatLng target) {
     _mapController.move(target, 16.0);
@@ -49,13 +54,14 @@ class _LocationHistoryScreenState extends State<LocationHistoryScreen> {
     return 'точек';
   }
 
-  String? _zoneNameAt(LatLng point) {
-    for (final zone in widget.repository.zones) {
-      if (zone.contains(point)) {
-        return zone.name;
-      }
+  // Подпись места: адрес (если геокодер успел) → зона → время
+  String _placeFor(HistoryPoint point) {
+    final address = point.address;
+    if (address != null && address.isNotEmpty) {
+      return address;
     }
-    return null;
+    final zone = widget.zoneRepository.zoneNameFor(point.point);
+    return zone == 'в пути' ? _formatTime(point.timestamp) : zone;
   }
 
   @override
@@ -66,190 +72,201 @@ class _LocationHistoryScreenState extends State<LocationHistoryScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final now = DateTime.now();
-    final points = widget.repository.historyForDay(now);
-
-    final polylinePoints = [
-      for (final item in points) item.point,
-    ];
-
-    final timeRange = points.isEmpty
-        ? ''
-        : 'с ${_formatTime(points.first.timestamp)} '
-        'до ${_formatTime(points.last.timestamp)}';
-
     return Scaffold(
       appBar: AppBar(
         title: const Text('Где был'),
       ),
-      body: points.isEmpty
-          ? const Center(
-        child: Padding(
-          padding: EdgeInsets.all(32),
-          child: Text(
-            'Пока пусто. Включи геолокацию и пройдись — '
-                'маршрут за сегодня появится здесь',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 15,
-              color: Colors.black45,
-            ),
-          ),
-        ),
-      )
-          : Stack(
-        children: [
-          FlutterMap(
-            mapController: _mapController,
-            options: MapOptions(
-              initialCenter: polylinePoints.last,
-              initialZoom: 15,
-              initialCameraFit: polylinePoints.length > 1
-                  ? CameraFit.bounds(
-                bounds: LatLngBounds.fromPoints(polylinePoints),
-                padding: const EdgeInsets.all(48),
-              )
-                  : null,
-            ),
-            children: [
-              TileLayer(
-                urlTemplate:
-                'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                userAgentPackageName: 'com.example.green_circle',
-              ),
-              PolylineLayer(
-                polylines: [
-                  Polyline(
-                    points: polylinePoints,
-                    strokeWidth: 4,
-                    color: AppColors.mint.withValues(alpha: 0.8),
-                  ),
-                ],
-              ),
-              MarkerLayer(
-                markers: [
-                  for (final item in points)
-                    Marker(
-                      point: item.point,
-                      width: 12,
-                      height: 12,
-                      alignment: Alignment.center,
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: AppColors.mint,
-                            width: 2,
-                          ),
-                        ),
-                      ),
-                    ),
-                  Marker(
-                    point: polylinePoints.last,
-                    width: 20,
-                    height: 20,
-                    alignment: Alignment.center,
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: AppColors.mint,
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: Colors.white,
-                          width: 2,
-                        ),
-                        boxShadow: const [
-                          BoxShadow(
-                            color: Colors.black26,
-                            blurRadius: 6,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
+      body: ListenableBuilder(
+        listenable: widget.historyRepository,
+        builder: (context, _) {
+          final now = DateTime.now();
+          final points = widget.historyRepository.historyForDay(now);
 
-          Align(
-            alignment: Alignment.bottomCenter,
-            child: SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: SizedBox(
-                  height: 260,
-                  child: DraggableScrollableSheet(
-                    controller: _sheetController,
-                    initialChildSize: _collapsedSize,
-                    minChildSize: _collapsedSize,
-                    maxChildSize: 0.6,
-                    snap: true,
-                    snapSizes: const [_collapsedSize, 0.6],
-                    builder: (context, scrollController) {
-                      return Container(
-                        decoration: const BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.vertical(
-                            top: Radius.circular(24),
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black26,
-                              blurRadius: 12,
-                            ),
-                          ],
-                        ),
-                        child: ListView(
-                          controller: scrollController,
-                          padding: EdgeInsets.zero,
-                          children: [
-                            Center(
-                              child: Container(
-                                width: 36,
-                                height: 4,
-                                margin: const EdgeInsets.only(
-                                  top: 8,
-                                  bottom: 8,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: Colors.black12,
-                                  borderRadius: BorderRadius.circular(2),
-                                ),
-                              ),
-                            ),
-                            Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                              ),
-                              child: Text(
-                                '${points.length} '
-                                    '${_pointsWord(points.length)} '
-                                    'за сегодня, $timeRange',
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppColors.primaryText,
-                                ),
-                              ),
-                            ),
-                            _HistoryTimeline(
-                              points: points,
-                              zoneNameAt: _zoneNameAt,
-                              formatTime: _formatTime,
-                              onTap: _flyTo,
-                            ),
-                          ],
-                        ),
-                      );
-                    },
-                  ),
+          final polylinePoints = [
+            for (final item in points) item.point,
+          ];
+
+          final timeRange = points.isEmpty
+              ? ''
+              : 'с ${_formatTime(points.first.timestamp)} '
+              'до ${_formatTime(points.last.timestamp)}';
+
+          return points.isEmpty
+              ? const Center(
+            child: Padding(
+              padding: EdgeInsets.all(32),
+              child: Text(
+                'Пока пусто. Включи геолокацию и пройдись — '
+                    'маршрут за сегодня появится здесь',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 15,
+                  color: Colors.black45,
                 ),
               ),
             ),
-          ),
-        ],
+          )
+              : Stack(
+            children: [
+              FlutterMap(
+                mapController: _mapController,
+                options: MapOptions(
+                  initialCenter: polylinePoints.last,
+                  initialZoom: 15,
+                  initialCameraFit: polylinePoints.length > 1
+                      ? CameraFit.bounds(
+                    bounds:
+                    LatLngBounds.fromPoints(polylinePoints),
+                    padding: const EdgeInsets.all(48),
+                  )
+                      : null,
+                ),
+                children: [
+                  TileLayer(
+                    urlTemplate:
+                    'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                    userAgentPackageName: 'com.example.green_circle',
+                  ),
+                  PolylineLayer(
+                    polylines: [
+                      Polyline(
+                        points: polylinePoints,
+                        strokeWidth: 4,
+                        color: AppColors.mint.withValues(alpha: 0.8),
+                      ),
+                    ],
+                  ),
+                  MarkerLayer(
+                    markers: [
+                      for (final item in points)
+                        Marker(
+                          point: item.point,
+                          width: 12,
+                          height: 12,
+                          alignment: Alignment.center,
+                          child: Container(
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: AppColors.mint,
+                                width: 2,
+                              ),
+                            ),
+                          ),
+                        ),
+                      Marker(
+                        point: polylinePoints.last,
+                        width: 20,
+                        height: 20,
+                        alignment: Alignment.center,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: AppColors.mint,
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: Colors.white,
+                              width: 2,
+                            ),
+                            boxShadow: const [
+                              BoxShadow(
+                                color: Colors.black26,
+                                blurRadius: 6,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+
+              Align(
+                alignment: Alignment.bottomCenter,
+                child: SafeArea(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: SizedBox(
+                      height: 260,
+                      child: DraggableScrollableSheet(
+                        controller: _sheetController,
+                        initialChildSize: _openSheetSize,
+                        minChildSize: _minSheetSize,
+                        maxChildSize: 0.6,
+                        snap: true,
+                        snapSizes: const [
+                          _minSheetSize,
+                          _openSheetSize,
+                          0.6,
+                        ],
+                        builder: (context, scrollController) {
+                          return Container(
+                            decoration: const BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.vertical(
+                                top: Radius.circular(24),
+                              ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black26,
+                                  blurRadius: 12,
+                                ),
+                              ],
+                            ),
+                            child: ListView(
+                              controller: scrollController,
+                              padding: EdgeInsets.zero,
+                              children: [
+                                Center(
+                                  child: Container(
+                                    width: 36,
+                                    height: 4,
+                                    margin: const EdgeInsets.only(
+                                      top: 8,
+                                      bottom: 8,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: Colors.black12,
+                                      borderRadius:
+                                      BorderRadius.circular(2),
+                                    ),
+                                  ),
+                                ),
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                  ),
+                                  child: Text(
+                                    '${points.length} '
+                                        '${_pointsWord(points.length)} '
+                                        'за сегодня, $timeRange',
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppColors.primaryText,
+                                    ),
+                                  ),
+                                ),
+                                _HistoryTimeline(
+                                  points: points,
+                                  placeFor: _placeFor,
+                                  formatTime: _formatTime,
+                                  onTap: _flyTo,
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -258,13 +275,13 @@ class _LocationHistoryScreenState extends State<LocationHistoryScreen> {
 class _HistoryTimeline extends StatelessWidget {
   const _HistoryTimeline({
     required this.points,
-    required this.zoneNameAt,
+    required this.placeFor,
     required this.formatTime,
     required this.onTap,
   });
 
   final List points;
-  final String? Function(LatLng) zoneNameAt;
+  final String Function(HistoryPoint) placeFor;
   final String Function(DateTime) formatTime;
   final void Function(LatLng) onTap;
 
@@ -275,9 +292,8 @@ class _HistoryTimeline extends StatelessWidget {
       children: [
         for (var i = points.length - 1; i >= 0; i--)
           _HistoryRow(
+            place: placeFor(points[i]),
             time: formatTime(points[i].timestamp),
-            place: zoneNameAt(points[i].point),
-            isLast: i == 0,
             onTap: () => onTap(points[i].point),
           ),
       ],
@@ -287,16 +303,13 @@ class _HistoryTimeline extends StatelessWidget {
 
 class _HistoryRow extends StatelessWidget {
   const _HistoryRow({
-    required this.time,
     required this.place,
-    required this.isLast,
+    required this.time,
     required this.onTap,
   });
 
+  final String place;
   final String time;
-
-  final String? place;
-  final bool isLast;
   final VoidCallback onTap;
 
   @override
@@ -323,13 +336,12 @@ class _HistoryRow extends StatelessWidget {
                         shape: BoxShape.circle,
                       ),
                     ),
-                    if (!isLast)
-                      Expanded(
-                        child: Container(
-                          width: 2,
-                          color: AppColors.mint.withValues(alpha: 0.3),
-                        ),
+                    Expanded(
+                      child: Container(
+                        width: 2,
+                        color: AppColors.mint.withValues(alpha: 0.3),
                       ),
+                    ),
                   ],
                 ),
               ),
@@ -341,7 +353,7 @@ class _HistoryRow extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        place ?? time,
+                        place,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
@@ -350,14 +362,13 @@ class _HistoryRow extends StatelessWidget {
                           color: AppColors.primaryText,
                         ),
                       ),
-                      if (place != null)
-                        Text(
-                          time,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: Colors.black45,
-                          ),
+                      Text(
+                        time,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: Colors.black45,
                         ),
+                      ),
                       const SizedBox(height: 8),
                     ],
                   ),

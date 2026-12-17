@@ -1,4 +1,3 @@
-// lib/features/family/repositories/family_repository.dart
 import 'package:latlong2/latlong.dart';
 
 import 'package:greencircle/features/location/models/history_point.dart';
@@ -63,6 +62,10 @@ class FamilyRepository {
   List<Member> get members => List.unmodifiable(_members);
   List<SafeZone> get zones => _zones.zones;
   List<HistoryPoint> get history => _history.history;
+
+  LocationHistoryRepository get historyRepository => _history;
+  SafeZoneRepository get zoneRepository => _zones;
+
 
   Future<void> load() async {
     await _zones.load();

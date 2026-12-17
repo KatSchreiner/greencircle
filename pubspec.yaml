@@ -39,6 +39,7 @@ dependencies:
   latlong2: ^0.9.1
   material_symbols_icons: ^4.2960.0
   geolocator: ^14.2.0
+  geocoding: ^5.1.0
 
 dev_dependencies:
   flutter_test:
