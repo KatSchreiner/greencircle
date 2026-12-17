@@ -137,101 +137,106 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
   }
 
   Widget _buildBottomArea() {
-    return Align(
-      alignment: Alignment.bottomCenter,
-      child: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.only(left: 16, right: 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SizedBox(
-                height: 280,
-                child: DraggableScrollableSheet(
-                  controller: _sheetController,
-                  initialChildSize: _collapsedSheetSize,
-                  minChildSize: _collapsedSheetSize,
-                  maxChildSize: _vm.openMemberIndex == null
-                      ? _collapsedSheetSize
-                      : 1.0,
-                  snap: true,
-                  snapSizes: const [_collapsedSheetSize],
-                  builder: (context, scrollController) {
-                    return Container(
-                      decoration: const BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.vertical(
-                          top: Radius.circular(24),
+
+    final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
+
+    return Positioned(
+      left: 0,
+      right: 0,
+      bottom: 0,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            height: 280,
+            child: DraggableScrollableSheet(
+              controller: _sheetController,
+              initialChildSize: _collapsedSheetSize,
+              minChildSize: _collapsedSheetSize,
+              maxChildSize: _vm.openMemberIndex == null
+                  ? _collapsedSheetSize
+                  : 1.0,
+              snap: true,
+              snapSizes: const [_collapsedSheetSize],
+              builder: (context, scrollController) {
+                return Container(
+                  decoration: const BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.vertical(
+                      top: Radius.circular(24),
+                    ),
+                    boxShadow: [
+                      BoxShadow(color: Colors.black26, blurRadius: 12),
+                    ],
+                  ),
+                  child: ListView(
+                    controller: scrollController,
+                    padding: EdgeInsets.zero,
+                    physics: const ClampingScrollPhysics(),
+                    children: [
+                      Center(
+                        child: Container(
+                          width: 36,
+                          height: 4,
+                          margin: const EdgeInsets.only(top: 8, bottom: 8),
+                          decoration: BoxDecoration(
+                            color: Colors.black12,
+                            borderRadius: BorderRadius.circular(2),
+                          ),
                         ),
-                        boxShadow: [
-                          BoxShadow(color: Colors.black26, blurRadius: 12),
-                        ],
                       ),
-                      child: ListView(
-                        controller: scrollController,
-                        padding: EdgeInsets.zero,
-                        physics: const ClampingScrollPhysics(),
-                        children: [
-                          Center(
-                            child: Container(
-                              width: 36,
-                              height: 4,
-                              margin: const EdgeInsets.only(top: 8, bottom: 8),
-                              decoration: BoxDecoration(
-                                color: Colors.black12,
-                                borderRadius: BorderRadius.circular(2),
+                      MemberSheetContent(
+                        repository: _vm.repository,
+                        isPlacingZone: _vm.isPlacingZone,
+                        openMemberIndex: _vm.openMemberIndex,
+                        isExpanded: _isSheetExpanded,
+                        onExpand: _expandSheet,
+                        onOpenFullHistory: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => LocationHistoryScreen(
+                                historyRepository:
+                                _vm.repository.historyRepository,
+                                zoneRepository:
+                                _vm.repository.zoneRepository,
                               ),
                             ),
-                          ),
-                          MemberSheetContent(
-                            repository: _vm.repository,
-                            isPlacingZone: _vm.isPlacingZone,
-                            openMemberIndex: _vm.openMemberIndex,
-                            isExpanded: _isSheetExpanded,
-                            onExpand: _expandSheet,
-                            onOpenFullHistory: () {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => LocationHistoryScreen(
-                                    historyRepository:
-                                    _vm.repository.historyRepository,
-                                    zoneRepository:
-                                    _vm.repository.zoneRepository,
-                                  ),
-                                ),
-                              );
-                            },
-                            onOtherMemberHistory: (name) => _showMessage(
-                              'История перемещений $name — подключим, '
-                                  'когда будет бэкенд',
-                            ),
-                          ),
-                        ],
+                          );
+                        },
+                        onOtherMemberHistory: (name) => _showMessage(
+                          'История перемещений $name — подключим, '
+                              'когда будет бэкенд',
+                        ),
                       ),
-                    );
-                  },
-                ),
-              ),
-              ActionPanel(
-                canListenAround: _vm.canListenAround,
-                isPlacingZone: _vm.isPlacingZone,
-                movingZoneId: _vm.movingZoneId,
-                onSignal: () => _showMessage(
-                  'Громкий сигнал — подключим, когда будет бэкенд',
-                ),
-                onChat: _openChat,
-                onListen: () => _showMessage(
-                  'Звук вокруг — подключим, когда будет бэкенд',
-                ),
-                onZoneToggle: _vm.toggleZoneMode,
-              ),
-            ],
+                    ],
+                  ),
+                );
+              },
+            ),
           ),
-        ),
+          ActionPanel(
+            canListenAround: _vm.canListenAround,
+            isPlacingZone: _vm.isPlacingZone,
+            movingZoneId: _vm.movingZoneId,
+            onSignal: () => _showMessage(
+              'Громкий сигнал — подключим, когда будет бэкенд',
+            ),
+            onChat: _openChat,
+            onListen: () => _showMessage(
+              'Звук вокруг — подключим, когда будет бэкенд',
+            ),
+            onZoneToggle: _vm.toggleZoneMode,
+          ),
+          Container(
+            color: Colors.white,
+            height: bottomInset,
+          ),
+        ],
       ),
     );
   }
+
 
   List<Marker> get _memberMarkers {
     return [
