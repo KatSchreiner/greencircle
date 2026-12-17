@@ -179,40 +179,42 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                       BoxShadow(color: Colors.black26, blurRadius: 12),
                     ],
                   ),
-                  child: ListView(
+                  child: CustomScrollView(
                     controller: scrollController,
-                    padding: EdgeInsets.zero,
-                    physics: const ClampingScrollPhysics(),
-                    children: [
-                      Center(
-                        child: Container(
-                          width: 36,
-                          height: 4,
-                          margin: const EdgeInsets.only(top: 8, bottom: 8),
-                          decoration: BoxDecoration(
-                            color: Colors.black12,
-                            borderRadius: BorderRadius.circular(2),
+                    slivers: [
+                      SliverToBoxAdapter(
+                        child: Center(
+                          child: Container(
+                            width: 36,
+                            height: 4,
+                            margin:
+                            const EdgeInsets.only(top: 8, bottom: 8),
+                            decoration: BoxDecoration(
+                              color: Colors.black12,
+                              borderRadius: BorderRadius.circular(2),
+                            ),
                           ),
                         ),
                       ),
-                      MemberSheetContent(
-                        repository: _vm.repository,
-                        isPlacingZone: _vm.isPlacingZone,
-                        openMemberIndex: _vm.openMemberIndex,
-                        selectedMemberIndex: _vm.selectedMemberIndex,
-                        memberPoint: _vm.openMemberIndex == null
-                            ? null
-                            : (_vm.openMemberIndex == 0
-                            ? _vm.myLocation
-                            : _vm.repository
-                            .members[_vm.openMemberIndex!].point),
-                        historyPoints: _vm.openMemberIndex == null
-                            ? const []
-                            : _historyPointsFor(_vm.openMemberIndex!),
-                        onSelectMember: _openMember,
+                      SliverFillRemaining(
+                        hasScrollBody: false,
+                        child: MemberSheetContent(
+                          repository: _vm.repository,
+                          isPlacingZone: _vm.isPlacingZone,
+                          openMemberIndex: _vm.openMemberIndex,
+                          selectedMemberIndex: _vm.selectedMemberIndex,
+                          memberPoint: _vm.openMemberIndex == null
+                              ? null
+                              : (_vm.openMemberIndex == 0
+                              ? _vm.myLocation
+                              : _vm.repository
+                              .members[_vm.openMemberIndex!].point),
+                          historyPoints: _vm.openMemberIndex == null
+                              ? const []
+                              : _historyPointsFor(_vm.openMemberIndex!),
+                          onSelectMember: _openMember,
+                        ),
                       ),
-
-
                     ],
                   ),
                 );
