@@ -7,14 +7,16 @@ import 'package:greencircle/features/family/repositories/family_repository.dart'
 import 'package:greencircle/core/theme/app_colors.dart';
 
 /// Контент нижней панели.
-/// Карточка выбранного участника строится всегда, пока он выбран —
-/// высота видимой части зависит только от ступени панели.
+/// Пока участник выбран, панель никогда не пустая:
+/// в свёрнутом состоянии показывает компактную шапку,
+/// в раскрытом — карточку с мини-картой.
 class MemberSheetContent extends StatelessWidget {
   const MemberSheetContent({
     super.key,
     required this.repository,
     required this.isPlacingZone,
     required this.openMemberIndex,
+    required this.selectedMemberIndex,
     required this.memberPoint,
     required this.onSelectMember,
     this.historyPoints = const [],
@@ -22,7 +24,13 @@ class MemberSheetContent extends StatelessWidget {
 
   final FamilyRepository repository;
   final bool isPlacingZone;
+
+  /// Полностью раскрытая карточка (вторая ступень и выше)
   final int? openMemberIndex;
+
+  /// Выбранный участник — шапка видна даже на свернутой панели
+  final int? selectedMemberIndex;
+
   final LatLng? memberPoint;
   final void Function(int index)? onSelectMember;
 
@@ -35,109 +43,68 @@ class MemberSheetContent extends StatelessWidget {
       return _buildHint('Коснись карты, чтобы поставить зону');
     }
 
-    final index = openMemberIndex;
-    if (index == null || index >= repository.members.length) {
-      return _buildOverview();
+    final openIndex = openMemberIndex;
+    if (openIndex != null && openIndex < repository.members.length) {
+      return _buildMemberCard(context, repository.members[openIndex],
+          openIndex);
     }
 
-    return _buildMemberCard(context, repository.members[index], index);
+    final collapsedIndex = selectedMemberIndex;
+    if (collapsedIndex != null && collapsedIndex < repository.members.length) {
+      return _buildCollapsedHeader(
+        repository.members[collapsedIndex],
+        collapsedIndex,
+      );
+    }
+
+    return const SizedBox.shrink();
   }
 
-  // --- Краткий обзор: список участников ------------------------------------
+  // --- Свёрнутая панель: компактная шапка участника -------------------------
 
-  Widget _buildOverview() {
-    final members = repository.members;
-
+  Widget _buildCollapsedHeader(Member member, int index) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      child: Row(
         children: [
-          const Text(
-            'Мой круг',
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w700,
-              color: AppColors.primaryText,
+          Container(
+            width: 32,
+            height: 32,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: AppColors.mint.withValues(alpha: 0.2),
+              shape: BoxShape.circle,
+              border: Border.all(color: AppColors.mint, width: 1.5),
+            ),
+            child: Text(
+              member.initials,
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: AppColors.primaryText,
+              ),
             ),
           ),
-          const SizedBox(height: 4),
-          Text(
-            'Выбери участника, чтобы увидеть карточку',
-            style: TextStyle(
-              fontSize: 13,
-              color: Colors.grey[600],
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              member.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: AppColors.primaryText,
+              ),
             ),
           ),
-          const SizedBox(height: 12),
-          for (var i = 0; i < members.length; i++)
-            _buildMemberRow(members[i], i),
+          _buildBattery(member.battery),
+          const SizedBox(width: 8),
+          const Icon(
+            Icons.expand_less,
+            color: AppColors.primaryText,
+          ),
         ],
-      ),
-    );
-  }
-
-  Widget _buildMemberRow(Member member, int index) {
-    final insideZones = _zonesFor(member);
-
-    return InkWell(
-      onTap: () => onSelectMember?.call(index),
-      borderRadius: BorderRadius.circular(12),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        child: Row(
-          children: [
-            Container(
-              width: 36,
-              height: 36,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: AppColors.mint.withValues(alpha: 0.2),
-                shape: BoxShape.circle,
-              ),
-              child: Text(
-                member.initials,
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.primaryText,
-                ),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    member.name,
-                    style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.primaryText,
-                    ),
-                  ),
-                  Text(
-                    insideZones.isEmpty
-                        ? 'Вне зон'
-                        : 'В зоне: ${insideZones.join(', ')}',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: Colors.grey[600],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            _buildBattery(member.battery),
-            const SizedBox(width: 4),
-            const Icon(
-              Icons.chevron_right,
-              color: AppColors.primaryText,
-            ),
-          ],
-        ),
       ),
     );
   }
@@ -345,13 +312,6 @@ class MemberSheetContent extends StatelessWidget {
         ),
       ),
     );
-  }
-
-  List<String> _zonesFor(Member member) {
-    return [
-      for (final zone in repository.zones)
-        if (member.point != null && zone.contains(member.point!)) zone.name,
-    ];
   }
 }
 

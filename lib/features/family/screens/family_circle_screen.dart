@@ -203,6 +203,7 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                         repository: _vm.repository,
                         isPlacingZone: _vm.isPlacingZone,
                         openMemberIndex: _vm.openMemberIndex,
+                        selectedMemberIndex: _vm.selectedMemberIndex,
                         memberPoint: _vm.openMemberIndex == null
                             ? null
                             : (_vm.openMemberIndex == 0
@@ -214,6 +215,8 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                             : _historyPointsFor(_vm.openMemberIndex!),
                         onSelectMember: _openMember,
                       ),
+
+
                     ],
                   ),
                 );
