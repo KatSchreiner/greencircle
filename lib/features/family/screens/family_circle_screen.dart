@@ -82,6 +82,17 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
     );
   }
 
+  // История пока пишется только для своей позиции (стрим геолокации).
+  // Для других участников трека нет — бэкенд ещё не подключён.
+  List<LatLng> _historyPointsFor(int index) {
+    if (index != 0) {
+      return const [];
+    }
+    return [
+      for (final p in _vm.repository.historyRepository.history) p.point,
+    ];
+  }
+
   void _flyTo(LatLng target) {
     final start = _mapController.camera.center;
     final startZoom = _mapController.camera.zoom;
@@ -198,7 +209,9 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                             ? _vm.myLocation
                             : _vm.repository
                             .members[_vm.openMemberIndex!].point),
-                        onExpand: _expandSheet,
+                        historyPoints: _vm.openMemberIndex == null
+                            ? const []
+                            : _historyPointsFor(_vm.openMemberIndex!),
                         onSelectMember: _openMember,
                       ),
                     ],

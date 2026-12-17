@@ -16,16 +16,18 @@ class MemberSheetContent extends StatelessWidget {
     required this.isPlacingZone,
     required this.openMemberIndex,
     required this.memberPoint,
-    required this.onExpand,
-    this.onSelectMember,
+    required this.onSelectMember,
+    this.historyPoints = const [],
   });
 
   final FamilyRepository repository;
   final bool isPlacingZone;
   final int? openMemberIndex;
   final LatLng? memberPoint;
-  final VoidCallback onExpand;
   final void Function(int index)? onSelectMember;
+
+  /// Точки маршрута участника за день, от старых к новым
+  final List<LatLng> historyPoints;
 
   @override
   Widget build(BuildContext context) {
@@ -38,8 +40,10 @@ class MemberSheetContent extends StatelessWidget {
       return _buildOverview();
     }
 
-    return _buildMemberCard(repository.members[index], index);
+    return _buildMemberCard(context, repository.members[index], index);
   }
+
+  // --- Краткий обзор: список участников ------------------------------------
 
   Widget _buildOverview() {
     final members = repository.members;
@@ -138,7 +142,9 @@ class MemberSheetContent extends StatelessWidget {
     );
   }
 
-  Widget _buildMemberCard(Member member, int index) {
+  // --- Карточка участника ---------------------------------------------------
+
+  Widget _buildMemberCard(BuildContext context, Member member, int index) {
     final point = memberPoint;
 
     return Padding(
@@ -170,7 +176,7 @@ class MemberSheetContent extends StatelessWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  index == 0 ? '${member.name}' : member.name,
+                  member.name,
                   style: const TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w700,
@@ -184,55 +190,88 @@ class MemberSheetContent extends StatelessWidget {
 
           if (point != null) ...[
             const SizedBox(height: 12),
-            GestureDetector(
-              onTap: onExpand,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(16),
-                child: SizedBox(
-                  height: 140,
-                  key: ValueKey(point),
-                  child: FlutterMap(
-                    options: MapOptions(
-                      initialCenter: point,
-                      initialZoom: 15,
-                      interactionOptions: const InteractionOptions(
-                        flags: InteractiveFlag.none,
-                      ),
+            // Тап по мини-карте — большой экран с историей перемещений.
+            // Тап обрабатывается в MapOptions.onTap: FlutterMap
+            // перехватывает жесты, внешний GestureDetector их не получает
+            ClipRRect(
+              borderRadius: BorderRadius.circular(16),
+              child: SizedBox(
+                height: 140,
+                // ValueKey пересоздаёт карту при смене точки —
+                // она всегда центрирована на участнике
+                key: ValueKey(point),
+                child: FlutterMap(
+                  options: MapOptions(
+                    initialCenter: point,
+                    initialZoom: 15,
+                    interactionOptions: const InteractionOptions(
+                      flags: InteractiveFlag.none,
                     ),
-                    children: [
-                      TileLayer(
-                        urlTemplate:
-                        'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                        userAgentPackageName: 'com.example.green_circle',
-                      ),
-                      MarkerLayer(
-                        markers: [
+                    onTap: (tapPosition, tapped) =>
+                        _openHistoryMap(context, member),
+                  ),
+                  children: [
+                    TileLayer(
+                      urlTemplate:
+                      'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                      userAgentPackageName: 'com.example.green_circle',
+                    ),
+                    PolylineLayer(
+                      polylines: [
+                        if (historyPoints.length > 1)
+                          Polyline(
+                            points: historyPoints,
+                            strokeWidth: 4,
+                            color: AppColors.mint,
+                          ),
+                      ],
+                    ),
+                    MarkerLayer(
+                      markers: [
+                        // Точка старта маршрута
+                        if (historyPoints.isNotEmpty)
                           Marker(
-                            point: point,
-                            width: 24,
-                            height: 24,
+                            point: historyPoints.first,
+                            width: 14,
+                            height: 14,
                             alignment: Alignment.center,
                             child: Container(
                               decoration: BoxDecoration(
-                                color: AppColors.mint,
+                                color: Colors.grey[400],
                                 shape: BoxShape.circle,
                                 border: Border.all(
                                   color: Colors.white,
                                   width: 2,
                                 ),
-                                boxShadow: const [
-                                  BoxShadow(
-                                    color: Colors.black26,
-                                    blurRadius: 4,
-                                  ),
-                                ],
                               ),
                             ),
                           ),
-                        ],
-                      ),
-                    ],
-                  ),
+                        // Текущая позиция
+                        Marker(
+                          point: point,
+                          width: 24,
+                          height: 24,
+                          alignment: Alignment.center,
+                          child: Container(
+                            decoration: BoxDecoration(
+                              color: AppColors.mint,
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: Colors.white,
+                                width: 2,
+                              ),
+                              boxShadow: const [
+                                BoxShadow(
+                                  color: Colors.black26,
+                                  blurRadius: 4,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -240,13 +279,26 @@ class MemberSheetContent extends StatelessWidget {
 
           const SizedBox(height: 8),
           Text(
-            'Коснись мини-карты, чтобы раскрыть на весь экран',
+            'Коснись мини-карты — откроется история перемещений',
             style: TextStyle(
               fontSize: 12,
               color: Colors.grey[600],
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  void _openHistoryMap(BuildContext context, Member member) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => _MemberHistoryMapScreen(
+          memberName: member.name,
+          currentPoint: memberPoint!,
+          historyPoints: historyPoints,
+        ),
       ),
     );
   }
@@ -300,5 +352,94 @@ class MemberSheetContent extends StatelessWidget {
       for (final zone in repository.zones)
         if (member.point != null && zone.contains(member.point!)) zone.name,
     ];
+  }
+}
+
+/// Большая карта с историей перемещений участника за день
+class _MemberHistoryMapScreen extends StatelessWidget {
+  const _MemberHistoryMapScreen({
+    required this.memberName,
+    required this.currentPoint,
+    required this.historyPoints,
+  });
+
+  final String memberName;
+  final LatLng currentPoint;
+  final List<LatLng> historyPoints;
+
+  @override
+  Widget build(BuildContext context) {
+    final hasTrack = historyPoints.length > 1;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text('История: $memberName'),
+      ),
+      body: FlutterMap(
+        options: MapOptions(
+          initialCenter: currentPoint,
+          initialZoom: 15,
+          // При наличии маршрута — вписываем весь трек в экран
+          initialCameraFit: hasTrack
+              ? CameraFit.bounds(
+            bounds: LatLngBounds.fromPoints(historyPoints),
+            padding: const EdgeInsets.all(48),
+          )
+              : null,
+        ),
+        children: [
+          TileLayer(
+            urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+            userAgentPackageName: 'com.example.green_circle',
+          ),
+          PolylineLayer(
+            polylines: [
+              if (hasTrack)
+                Polyline(
+                  points: historyPoints,
+                  strokeWidth: 5,
+                  color: AppColors.mint,
+                ),
+            ],
+          ),
+          MarkerLayer(
+            markers: [
+              // Точка старта маршрута
+              if (historyPoints.isNotEmpty)
+                Marker(
+                  point: historyPoints.first,
+                  width: 16,
+                  height: 16,
+                  alignment: Alignment.center,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: Colors.grey[400],
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.white, width: 2),
+                    ),
+                  ),
+                ),
+              // Текущая позиция
+              Marker(
+                point: currentPoint,
+                width: 28,
+                height: 28,
+                alignment: Alignment.center,
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: AppColors.mint,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.white, width: 3),
+                    boxShadow: const [
+                      BoxShadow(color: Colors.black26, blurRadius: 6),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
   }
 }
