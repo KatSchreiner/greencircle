@@ -11,7 +11,7 @@ import 'package:greencircle/core/theme/app_colors.dart';
 /// Контент нижней панели.
 /// Пока участник выбран, панель никогда не пустая:
 /// в свёрнутом состоянии показывает компактную шапку,
-/// в раскрытом — карточку с перечислением точек истории
+/// в раскрытом — карточку с таймлайном истории
 /// и кнопкой перехода к большой карте.
 ///
 /// Контент НЕ прокручивается сам — скроллит внешний
@@ -123,6 +123,9 @@ class MemberSheetContent extends StatelessWidget {
   // --- Карточка участника ---------------------------------------------------
 
   Widget _buildMemberCard(BuildContext context, Member member, int index) {
+    // Свежие интервалы сверху
+    final spans = _groupedHistory.reversed.toList();
+
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
       child: Column(
@@ -191,10 +194,10 @@ class MemberSheetContent extends StatelessWidget {
             ),
           ),
 
-          const SizedBox(height: 8),
+          const SizedBox(height: 12),
 
-          // История — обычные строки, скроллит их вся панель
-          if (historyPoints.isEmpty)
+          // Таймлайн: точка — время — адрес под ним — линия вниз
+          if (spans.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
               child: Text(
@@ -206,49 +209,104 @@ class MemberSheetContent extends StatelessWidget {
               ),
             )
           else
-            for (final item in historyPoints.reversed.toList())
-              _buildHistoryItem(item),
+            for (var i = 0; i < spans.length; i++)
+              _buildTimelineItem(spans[i], isLast: i == spans.length - 1),
         ],
       ),
     );
   }
 
-  Widget _buildHistoryItem(HistoryPoint item) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+  /// Подряд идущие точки с одинаковым адресом
+  /// схлопываются в один интервал «с … до …»
+  List<_HistorySpan> get _groupedHistory {
+    final spans = <_HistorySpan>[];
+
+    for (final item in historyPoints) {
+      final address = item.address;
+
+      // Адрес ещё не подтянулся — не группируем,
+      // чтобы не склеить разные места под «Адрес уточняется»
+      if (address == null || address.isEmpty) {
+        spans.add(_HistorySpan(item, item));
+        continue;
+      }
+
+      final last = spans.isNotEmpty ? spans.last : null;
+      if (last != null && last.address == address) {
+        // Тот же адрес подряд — растягиваем интервал
+        last.end = item;
+      } else {
+        spans.add(_HistorySpan(item, item));
+      }
+    }
+
+    return spans;
+  }
+
+  // --- Таймлайн: точка + время сверху, адрес под ними, линия вниз -----------
+
+  Widget _buildTimelineItem(_HistorySpan span, {required bool isLast}) {
+    final timeText = span.start.timestamp == span.end.timestamp
+        ? _formatTime(span.start.timestamp)
+        : '${_formatTime(span.start.timestamp)} – ${_formatTime(span.end.timestamp)}';
+
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Колонка точки и соединительной линии
+          Column(
             children: [
-              Text(
-                _formatTime(item.timestamp),
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: Colors.grey[600],
+              Container(
+                width: 10,
+                height: 10,
+                margin: const EdgeInsets.only(top: 3),
+                decoration: const BoxDecoration(
+                  color: AppColors.mint,
+                  shape: BoxShape.circle,
                 ),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  item.address ?? 'Адрес уточняется',
-                  style: const TextStyle(
-                    fontSize: 13,
-                    color: AppColors.primaryText,
+              if (!isLast)
+                Expanded(
+                  child: Container(
+                    width: 2,
+                    color: AppColors.mint.withValues(alpha: 0.3),
                   ),
                 ),
-              ),
             ],
           ),
-        ),
-        // Полоса-разделитель между точками
-        Container(
-          height: 1,
-          color: Colors.black.withValues(alpha: 0.06),
-        ),
-      ],
+
+          const SizedBox(width: 12),
+
+          // Время и адрес
+          Expanded(
+            child: Padding(
+              padding: EdgeInsets.only(bottom: isLast ? 0 : 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    timeText,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.grey[600],
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    span.address,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      color: AppColors.primaryText,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -315,6 +373,17 @@ class MemberSheetContent extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Один интервал истории: от точки старта до точки конца
+/// с одинаковым адресом
+class _HistorySpan {
+  _HistorySpan(this.start, this.end);
+
+  final HistoryPoint start;
+  HistoryPoint end;
+
+  String get address => start.address ?? 'Адрес уточняется';
 }
 
 /// Большая карта с историей: маршрут за день, метки мест
