@@ -47,6 +47,8 @@ class FamilyCircleViewModel extends ChangeNotifier {
 
   Timer? _movementTimer;
 
+  Timer? _stayTimer;
+
   StreamSubscription<Position>? _positionSubscription;
 
   List<Member> get members => repository.members;
@@ -75,6 +77,17 @@ class FamilyCircleViewModel extends ChangeNotifier {
     _movementTimer = Timer.periodic(const Duration(seconds: 3), (_) {
       repository.simulateMovement();
       notifyListeners();
+    });
+
+    // Раз в минуту фиксируем текущее место, даже если не двигались:
+    // без этого стоянка никогда не наберёт длительность —
+    // геолокатор молчит, пока не сдвинешься на 10 метров
+    _stayTimer = Timer.periodic(const Duration(minutes: 1), (_) {
+      final point = myLocation;
+      if (point != null) {
+        repository.addHistoryPoint(point);
+        notifyListeners();
+      }
     });
   }
 
@@ -286,6 +299,7 @@ class FamilyCircleViewModel extends ChangeNotifier {
   @override
   void dispose() {
     _movementTimer?.cancel();
+    _stayTimer?.cancel();
     _positionSubscription?.cancel();
     super.dispose();
   }

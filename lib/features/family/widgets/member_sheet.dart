@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
@@ -8,16 +10,19 @@ import 'package:greencircle/features/location/models/history_point.dart';
 import 'package:greencircle/features/location/models/stay.dart';
 import 'package:greencircle/core/theme/app_colors.dart';
 
+/// Выбор дня в карточке истории
+enum _DayTab { today, yesterday }
+
 /// Контент нижней панели.
 /// Пока участник выбран, панель никогда не пустая:
 /// в свёрнутом состоянии показывает компактную шапку,
 /// в раскрытом — карточку с таймлайном истории
 /// и кнопкой перехода к большой карте.
 ///
+/// История фильтруется по выбранному дню — «Сегодня» / «Вчера».
 /// Контент НЕ прокручивается сам — скроллит внешний
-/// CustomScrollView панели, поэтому никаких вложенных
-/// списков и Expanded здесь нет.
-class MemberSheetContent extends StatelessWidget {
+/// CustomScrollView панели.
+class MemberSheetContent extends StatefulWidget {
   const MemberSheetContent({
     super.key,
     required this.repository,
@@ -42,25 +47,37 @@ class MemberSheetContent extends StatelessWidget {
   final LatLng? memberPoint;
   final void Function(int index)? onSelectMember;
 
-  /// История участника за день, от старых к новым
+  /// История участника за всё время, от старых к новым.
+  /// Фильтрацию по дню панель делает сама
   final List<HistoryPoint> historyPoints;
 
   /// Места, где участник стоял от 5 минут — для меток на большой карте
   final List<Stay> stays;
 
   @override
+  State<MemberSheetContent> createState() => _MemberSheetContentState();
+}
+
+class _MemberSheetContentState extends State<MemberSheetContent> {
+  _DayTab _selectedDay = _DayTab.today;
+
+  FamilyRepository get repository => widget.repository;
+  List<HistoryPoint> get historyPoints => widget.historyPoints;
+  List<Stay> get stays => widget.stays;
+
+  @override
   Widget build(BuildContext context) {
-    if (isPlacingZone) {
+    if (widget.isPlacingZone) {
       return _buildHint('Коснись карты, чтобы поставить зону');
     }
 
-    final openIndex = openMemberIndex;
+    final openIndex = widget.openMemberIndex;
     if (openIndex != null && openIndex < repository.members.length) {
       return _buildMemberCard(
           context, repository.members[openIndex], openIndex);
     }
 
-    final collapsedIndex = selectedMemberIndex;
+    final collapsedIndex = widget.selectedMemberIndex;
     if (collapsedIndex != null && collapsedIndex < repository.members.length) {
       return _buildCollapsedHeader(
         repository.members[collapsedIndex],
@@ -70,6 +87,30 @@ class MemberSheetContent extends StatelessWidget {
 
     return const SizedBox.shrink();
   }
+
+  // --- Фильтрация по дню ----------------------------------------------------
+
+  bool _isSameDay(DateTime a, DateTime b) =>
+      a.year == b.year && a.month == b.month && a.day == b.day;
+
+  DateTime get _selectedDate {
+    final now = DateTime.now();
+    return switch (_selectedDay) {
+      _DayTab.today => now,
+      _DayTab.yesterday => now.subtract(const Duration(days: 1)),
+    };
+  }
+
+  /// Точки выбранного дня, от старых к новым
+  List<HistoryPoint> get _dayPoints {
+    final day = _selectedDate;
+    return [
+      for (final item in historyPoints)
+        if (_isSameDay(item.timestamp, day)) item,
+    ];
+  }
+
+  // --- Свёрнутая панель: компактная шапка участника -------------------------
 
   Widget _buildCollapsedHeader(Member member, int index) {
     return Padding(
@@ -118,8 +159,11 @@ class MemberSheetContent extends StatelessWidget {
     );
   }
 
+  // --- Карточка участника ---------------------------------------------------
+
   Widget _buildMemberCard(BuildContext context, Member member, int index) {
-    final spans = _groupedHistory.reversed.toList();
+    // Свежие интервалы сверху
+    final spans = _groupedHistory(_dayPoints).reversed.toList();
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
@@ -127,6 +171,7 @@ class MemberSheetContent extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
+          // Шапка: всегда видна, даже когда панель полураскрыта
           Row(
             children: [
               Container(
@@ -164,6 +209,7 @@ class MemberSheetContent extends StatelessWidget {
 
           const SizedBox(height: 8),
 
+          // Кнопка сразу после шапки: видна уже на первой ступени
           SizedBox(
             width: double.infinity,
             child: ElevatedButton.icon(
@@ -189,12 +235,26 @@ class MemberSheetContent extends StatelessWidget {
 
           const SizedBox(height: 12),
 
+          // Переключатель дня: Сегодня / Вчера
+          Row(
+            children: [
+              _buildDayChip('Сегодня', _DayTab.today),
+              const SizedBox(width: 8),
+              _buildDayChip('Вчера', _DayTab.yesterday),
+            ],
+          ),
+
+          const SizedBox(height: 12),
+
+          // Таймлайн: точка — время — адрес под ним — линия вниз
           if (spans.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 8),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
               child: Text(
-                'Точек пока нет — подвигайся, история запишется сама',
-                style: TextStyle(
+                _selectedDay == _DayTab.today
+                    ? 'Точек пока нет — подвигайся, история запишется сама'
+                    : 'За вчера точек нет',
+                style: const TextStyle(
                   fontSize: 13,
                   color: AppColors.darkGray,
                 ),
@@ -208,14 +268,51 @@ class MemberSheetContent extends StatelessWidget {
     );
   }
 
+  Widget _buildDayChip(String label, _DayTab tab) {
+    final selected = _selectedDay == tab;
+
+    return GestureDetector(
+      onTap: () {
+        if (_selectedDay != tab) {
+          setState(() {
+            _selectedDay = tab;
+          });
+        }
+      },
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+        decoration: BoxDecoration(
+          color: selected
+              ? AppColors.mint
+              : AppColors.mint.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: selected ? AppColors.mint : AppColors.lightGray,
+            width: 1,
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: selected ? Colors.white : AppColors.darkGray,
+          ),
+        ),
+      ),
+    );
+  }
+
   /// Подряд идущие точки с одинаковым адресом
   /// схлопываются в один интервал «с … до …»
-  List<_HistorySpan> get _groupedHistory {
+  List<_HistorySpan> _groupedHistory(List<HistoryPoint> points) {
     final spans = <_HistorySpan>[];
 
-    for (final item in historyPoints) {
+    for (final item in points) {
       final address = item.address;
 
+      // Адрес ещё не подтянулся — не группируем,
+      // чтобы не склеить разные места под «Адрес уточняется»
       if (address == null || address.isEmpty) {
         spans.add(_HistorySpan(item, item));
         continue;
@@ -223,6 +320,7 @@ class MemberSheetContent extends StatelessWidget {
 
       final last = spans.isNotEmpty ? spans.last : null;
       if (last != null && last.address == address) {
+        // Тот же адрес подряд — растягиваем интервал
         last.end = item;
       } else {
         spans.add(_HistorySpan(item, item));
@@ -231,6 +329,8 @@ class MemberSheetContent extends StatelessWidget {
 
     return spans;
   }
+
+  // --- Таймлайн: точка + время сверху, адрес под ними, линия вниз -----------
 
   Widget _buildTimelineItem(_HistorySpan span, {required bool isLast}) {
     final timeText = span.start.timestamp == span.end.timestamp
@@ -241,6 +341,7 @@ class MemberSheetContent extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          // Колонка точки и соединительной линии
           Column(
             children: [
               Container(
@@ -264,6 +365,7 @@ class MemberSheetContent extends StatelessWidget {
 
           const SizedBox(width: 12),
 
+          // Время и адрес
           Expanded(
             child: Padding(
               padding: EdgeInsets.only(bottom: isLast ? 0 : 16),
@@ -302,13 +404,14 @@ class MemberSheetContent extends StatelessWidget {
   }
 
   void _openHistoryMap(BuildContext context, Member member) {
+    // На большую карту уходит история именно выбранного дня
     Navigator.push(
       context,
       MaterialPageRoute(
         builder: (_) => _MemberHistoryMapScreen(
           memberName: member.name,
-          currentPoint: memberPoint,
-          history: historyPoints,
+          currentPoint: widget.memberPoint,
+          history: _dayPoints,
           stays: stays,
         ),
       ),
@@ -371,8 +474,12 @@ class _HistorySpan {
   String get address => start.address ?? 'Адрес уточняется';
 }
 
-/// Кластер точек истории в пределах радиуса — место долгого пребывания
+/// Кластер точек истории в пределах радиуса — место долгого пребывания.
+/// Хранит все свои точки, чтобы соседние кластеры одного места
+/// можно было слить в один
 class _StayCluster {
+  final List<HistoryPoint> items = [];
+
   double latSum = 0;
   double lonSum = 0;
   int count = 0;
@@ -380,6 +487,7 @@ class _StayCluster {
   DateTime? end;
 
   void add(HistoryPoint item) {
+    items.add(item);
     latSum += item.point.latitude;
     lonSum += item.point.longitude;
     count++;
@@ -397,11 +505,13 @@ class _StayCluster {
       start == null || end == null ? Duration.zero : end!.difference(start!);
 }
 
-/// Большая карта с историей: маршрут за день и кругляшки на местах,
-/// где участник стоял долго. Места вычисляются из самой истории —
-/// соседние точки в пределах 50 метров и дольше 5 минут,
-/// так метки появляются даже без staysForDay
-class _MemberHistoryMapScreen extends StatelessWidget {
+/// Большая карта с историей: маршрут за выбранный день и кругляшки
+/// на местах, где участник стоял долго. Места вычисляются из самой
+/// истории — соседние точки в пределах 50 метров и дольше 5 минут.
+/// Пока карта открыта, кластеры и трек пересчитываются раз в 30 секунд,
+/// а текущая позиция продлевает последний кластер — метка «я здесь уже
+/// N минут» появляется, даже если геолокатор молчит
+class _MemberHistoryMapScreen extends StatefulWidget {
   const _MemberHistoryMapScreen({
     required this.memberName,
     required this.currentPoint,
@@ -416,12 +526,37 @@ class _MemberHistoryMapScreen extends StatelessWidget {
   /// Стоянки из репозитория — запасной источник меток
   final List<Stay> stays;
 
+  @override
+  State<_MemberHistoryMapScreen> createState() =>
+      _MemberHistoryMapScreenState();
+}
+
+class _MemberHistoryMapScreenState extends State<_MemberHistoryMapScreen> {
+  Timer? _refreshTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    // Кластеры и трек пересчитываются, пока карта открыта
+    _refreshTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _refreshTimer?.cancel();
+    super.dispose();
+  }
+
   List<LatLng> get _trackPoints => [
-    for (final p in history) p.point,
+    for (final p in widget.history) p.point,
   ];
 
   /// Группируем подряд идущие точки: пока соседние в пределах 50 метров —
-  /// одна стоянка. Оставляем только кластеры дольше 5 минут
+  /// одна стоянка. Сливаем кластеры, центры которых совпали
+  /// (отошёл на 30 м и вернулся), и оставляем только те,
+  /// что длятся дольше 5 минут
   List<_StayCluster> _buildClusters() {
     const clusterRadius = 50.0; // метров
     const minDuration = Duration(minutes: 5);
@@ -430,7 +565,7 @@ class _MemberHistoryMapScreen extends StatelessWidget {
     final clusters = <_StayCluster>[];
 
     _StayCluster? current;
-    for (final item in history) {
+    for (final item in widget.history) {
       if (current == null) {
         current = _StayCluster()..add(item);
         continue;
@@ -450,7 +585,33 @@ class _MemberHistoryMapScreen extends StatelessWidget {
       clusters.add(current);
     }
 
-    return clusters;
+    // Стоим на месте прямо сейчас: последний кластер продлеваем
+    // до текущего момента, даже если новых точек ещё не было
+    final now = DateTime.now();
+    final currentPoint = widget.currentPoint;
+    if (currentPoint != null && clusters.isNotEmpty) {
+      final last = clusters.last;
+      if (distance(last.center, currentPoint) <= clusterRadius) {
+        last.add(HistoryPoint(point: currentPoint, timestamp: now));
+      }
+    }
+
+    // Кластеры, центры которых ближе clusterRadius — одно и то же место.
+    // Сливаем, иначе плашки налезают друг на друга
+    final merged = <_StayCluster>[];
+    for (final cluster in clusters) {
+      if (merged.isNotEmpty &&
+          distance(merged.last.center, cluster.center) <= clusterRadius) {
+        for (final item in cluster.items) {
+          merged.last.add(item);
+        }
+      } else {
+        merged.add(cluster);
+      }
+    }
+
+    merged.removeWhere((c) => c.duration < minDuration);
+    return merged;
   }
 
   String _formatTime(DateTime time) {
@@ -519,6 +680,19 @@ class _MemberHistoryMapScreen extends StatelessWidget {
     );
   }
 
+  void _showStayDetails({
+    required Duration duration,
+    required DateTime start,
+  }) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'Стоянка ${_formatDuration(duration)} — с ${_formatTime(start)}',
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final hasTrack = _trackPoints.length > 1;
@@ -526,11 +700,11 @@ class _MemberHistoryMapScreen extends StatelessWidget {
     final clusters = _buildClusters();
     final showClusterMarkers = clusters.isNotEmpty;
 
-    final center = currentPoint ??
+    final center = widget.currentPoint ??
         (_trackPoints.isNotEmpty
             ? _trackPoints.first
-            : (stays.isNotEmpty
-            ? stays.first.point
+            : (widget.stays.isNotEmpty
+            ? widget.stays.first.point
             : const LatLng(59.9343, 30.3351)));
 
     return Scaffold(
@@ -539,7 +713,7 @@ class _MemberHistoryMapScreen extends StatelessWidget {
         backgroundColor: AppColors.background,
         surfaceTintColor: AppColors.background,
         title: Text(
-          'История: $memberName',
+          'История: ${widget.memberName}',
           style: const TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.w600,
@@ -576,36 +750,10 @@ class _MemberHistoryMapScreen extends StatelessWidget {
           ),
           MarkerLayer(
             markers: [
-              if (showClusterMarkers)
-                for (final cluster in clusters)
-                  Marker(
-                    point: cluster.center,
-                    width: 130,
-                    height: 46,
-                    alignment: Alignment.center,
-                    child: _buildStayMarker(
-                      '${_formatDuration(cluster.duration)} · '
-                          '${_formatTime(cluster.start!)}',
-                    ),
-                  ),
-
-              if (!showClusterMarkers)
-                for (final stay in stays)
-                  Marker(
-                    point: stay.point,
-                    width: 130,
-                    height: 46,
-                    alignment: Alignment.center,
-                    child: _buildStayMarker(
-                      '${_formatDuration(stay.end.difference(stay.start))} · '
-                          '${_formatTime(stay.start)}',
-                    ),
-                  ),
-
-              // Текущая позиция
-              if (currentPoint != null)
+              // Текущая позиция — первой в списке, чтобы была ПОД метками
+              if (widget.currentPoint != null)
                 Marker(
-                  point: currentPoint!,
+                  point: widget.currentPoint!,
                   width: 28,
                   height: 28,
                   alignment: Alignment.center,
@@ -620,6 +768,46 @@ class _MemberHistoryMapScreen extends StatelessWidget {
                     ),
                   ),
                 ),
+
+              // Места долгого пребывания из кластеров истории
+              if (showClusterMarkers)
+                for (final cluster in clusters)
+                  Marker(
+                    point: cluster.center,
+                    width: 130,
+                    height: 50,
+                    alignment: Alignment.center,
+                    child: GestureDetector(
+                      onTap: () => _showStayDetails(
+                        duration: cluster.duration,
+                        start: cluster.start!,
+                      ),
+                      child: _buildStayMarker(
+                        '${_formatDuration(cluster.duration)} · '
+                            '${_formatTime(cluster.start!)}',
+                      ),
+                    ),
+                  ),
+
+              // Запасной вариант: стоянки из репозитория
+              if (!showClusterMarkers)
+                for (final stay in widget.stays)
+                  Marker(
+                    point: stay.point,
+                    width: 130,
+                    height: 50,
+                    alignment: Alignment.center,
+                    child: GestureDetector(
+                      onTap: () => _showStayDetails(
+                        duration: stay.end.difference(stay.start),
+                        start: stay.start,
+                      ),
+                      child: _buildStayMarker(
+                        '${_formatDuration(stay.end.difference(stay.start))} · '
+                            '${_formatTime(stay.start)}',
+                      ),
+                    ),
+                  ),
             ],
           ),
         ],

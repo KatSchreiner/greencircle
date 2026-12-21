@@ -14,7 +14,6 @@ import '../models/member.dart';
 class FamilyRepository {
   final SafeZoneRepository _zones = SafeZoneRepository();
 
-  // late final: инициализируется после _zones, потому что зависит от него
   late final LocationHistoryRepository _history =
   LocationHistoryRepository(_zones);
 

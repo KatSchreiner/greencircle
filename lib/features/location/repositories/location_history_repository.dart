@@ -18,7 +18,6 @@ class LocationHistoryRepository extends ChangeNotifier {
   final SafeZoneRepository _zones;
   LocationHistoryRepository(this._zones);
 
-  // В geocoding 5.x геокодер — это класс, а не набор топ-функций
   final Geocoding _geocoding = Geocoding();
 
   final List<HistoryPoint> _history = [];
@@ -42,7 +41,6 @@ class LocationHistoryRepository extends ChangeNotifier {
       }
     }
 
-    // Догеокодируем точки без адреса: свежие в первую очередь
     for (final item in _history.reversed.take(30)) {
       if (item.address == null) {
         _resolveAddress(item);
@@ -81,7 +79,6 @@ class LocationHistoryRepository extends ChangeNotifier {
       entry.address = address;
       notifyListeners();
     } catch (_) {
-      // Геокодер недоступен — подпись останется зоной или временем
     }
   }
 
