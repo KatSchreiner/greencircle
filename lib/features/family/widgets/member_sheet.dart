@@ -16,8 +16,8 @@ enum _DayTab { today, yesterday }
 /// Контент нижней панели.
 /// Пока участник выбран, панель никогда не пустая:
 /// в свёрнутом состоянии показывает компактную шапку,
-/// в раскрытом — карточку с таймлайном истории
-/// и кнопкой перехода к большой карте.
+/// в раскрытом — карточку с последним переходом «Откуда → Куда»,
+/// таймлайном истории и кнопкой перехода к большой карте.
 ///
 /// История фильтруется по выбранному дню — «Сегодня» / «Вчера».
 /// Контент НЕ прокручивается сам — скроллит внешний
@@ -207,6 +207,15 @@ class _MemberSheetContentState extends State<MemberSheetContent> {
             ],
           ),
 
+          // Последний переход: откуда → где сейчас
+          ...switch (_lastMove) {
+            null => [],
+            final move => [
+              const SizedBox(height: 8),
+              _buildMoveCard(move),
+            ],
+          },
+
           const SizedBox(height: 8),
 
           // Кнопка сразу после шапки: видна уже на первой ступени
@@ -328,6 +337,113 @@ class _MemberSheetContentState extends State<MemberSheetContent> {
     }
 
     return spans;
+  }
+
+  /// Последний переход: свежий интервал — «куда», предыдущий — «откуда».
+  /// Один спан = участник весь день на одном месте, перехода нет
+  _LastMove? get _lastMove {
+    final spans = _groupedHistory(_dayPoints).reversed.toList();
+    if (spans.isEmpty || spans.length < 2) {
+      return null;
+    }
+    return _LastMove(from: spans[1], to: spans.first);
+  }
+
+  // --- Карточка перехода: Откуда → Где сейчас -------------------------------
+
+  Widget _buildMoveCard(_LastMove move) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.mint.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          // Откуда: адрес и когда ушёл
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Откуда',
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.darkGray,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  move.from.address,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.primaryText,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'ушёл в ${_formatTime(move.from.end.timestamp)}',
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: AppColors.darkGray,
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 8),
+            child: Icon(
+              Icons.arrow_forward_rounded,
+              size: 18,
+              color: AppColors.mint,
+            ),
+          ),
+
+          // Куда: адрес и когда пришёл
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Где сейчас',
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.darkGray,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  move.to.address,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.primaryText,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'с ${_formatTime(move.to.start.timestamp)}',
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: AppColors.darkGray,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   // --- Таймлайн: точка + время сверху, адрес под ними, линия вниз -----------
@@ -472,6 +588,14 @@ class _HistorySpan {
   HistoryPoint end;
 
   String get address => start.address ?? 'Адрес уточняется';
+}
+
+/// Последний переход участника: откуда ушёл и где оказался
+class _LastMove {
+  _LastMove({required this.from, required this.to});
+
+  final _HistorySpan from;
+  final _HistorySpan to;
 }
 
 /// Кластер точек истории в пределах радиуса — место долгого пребывания.
