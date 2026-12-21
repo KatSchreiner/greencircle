@@ -212,9 +212,16 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                           historyPoints: _vm.openMemberIndex == null
                               ? const []
                               : _historyPointsFor(_vm.openMemberIndex!),
+                          stays: _vm.openMemberIndex == null
+                              ? const []
+                              : (_vm.openMemberIndex == 0
+                              ? _vm.repository.historyRepository
+                              .staysForDay(DateTime.now())
+                              : const []),
                           onSelectMember: _openMember,
                         ),
                       ),
+
                     ],
                   ),
                 );
