@@ -22,10 +22,11 @@ const _minStayDuration = Duration(minutes: 5);
 /// в раскрытом — статус «сейчас» (только на «Сегодня»),
 /// список мест с интервалами «с … до …» и кнопкой перехода к большой карте.
 ///
-/// История фильтруется по выбранному дню — «Сегодня» / «Вчера».
+/// Места группируются по всей истории, поэтому стоянка через полночь
+/// («дома с 21:00 до 08:00») — одно место: на «Вчера» виден её вечерний
+/// кусок, на «Сегодня» — утренний.
 /// В списке мест показываются только стоянки от 5 минут —
 /// одиночные точки в дороге скрываются.
-/// Статус «сейчас» отражает свежее место сразу, не дожидаясь порога.
 /// Контент НЕ прокручивается сам — скроллит внешний
 /// CustomScrollView панели.
 class MemberSheetContent extends StatefulWidget {
@@ -94,10 +95,7 @@ class _MemberSheetContentState extends State<MemberSheetContent> {
     return const SizedBox.shrink();
   }
 
-  // --- Фильтрация по дню ----------------------------------------------------
-
-  bool _isSameDay(DateTime a, DateTime b) =>
-      a.year == b.year && a.month == b.month && a.day == b.day;
+  // --- Места по дням ---------------------------------------------------------
 
   DateTime get _selectedDate {
     final now = DateTime.now();
@@ -107,23 +105,44 @@ class _MemberSheetContentState extends State<MemberSheetContent> {
     };
   }
 
-  /// Точки выбранного дня, от старых к новым
-  List<HistoryPoint> get _dayPoints {
+  /// Места выбранного дня: спаны истории, пересекающие этот день.
+  /// Стоянка через полночь показывается на обеих вкладках:
+  /// на «Вчера» — вечерний кусок, на «Сегодня» — утренний.
+  /// Границы, попавшие в полночь, подписываются как 00:00 / 23:59.
+  /// Свежие — сверху
+  List<_DayPlace> get _dayPlaces {
     final day = _selectedDate;
-    return [
-      for (final item in historyPoints)
-        if (_isSameDay(item.timestamp, day)) item,
-    ];
-  }
+    final dayStart = DateTime(day.year, day.month, day.day);
+    final dayEnd = dayStart.add(const Duration(days: 1));
 
-  /// Места выбранного дня: кластеры точек в пределах 100 метров,
-  /// которые длились от 5 минут. Свежие — сверху.
-  /// Одиночные точки в дороге до порога не дотягивают и не показываются
-  List<_HistorySpan> get _placeSpans {
-    final spans = _groupedHistory(_dayPoints)
-        .where((span) => span.duration >= _minStayDuration)
-        .toList();
-    return spans.reversed.toList();
+    final result = <_DayPlace>[];
+    for (final span in _groupedHistory(historyPoints)) {
+      final overlaps = span.end.timestamp.isAfter(dayStart) &&
+          span.start.timestamp.isBefore(dayEnd);
+      if (!overlaps) {
+        continue;
+      }
+
+      final clippedStart = span.start.timestamp.isBefore(dayStart)
+          ? dayStart
+          : span.start.timestamp;
+      final clippedEnd =
+      span.end.timestamp.isAfter(dayEnd) ? dayEnd : span.end.timestamp;
+
+      final duration = clippedEnd.difference(clippedStart);
+      if (duration < _minStayDuration) {
+        continue;
+      }
+
+      result.add(_DayPlace(
+        span: span,
+        start: clippedStart,
+        end: clippedEnd,
+        startsBeforeDay: span.start.timestamp.isBefore(dayStart),
+        endsAfterDay: span.end.timestamp.isAfter(dayEnd),
+      ));
+    }
+    return result.reversed.toList();
   }
 
   // --- Свёрнутая панель: компактная шапка участника -------------------------
@@ -178,7 +197,7 @@ class _MemberSheetContentState extends State<MemberSheetContent> {
   // --- Карточка участника ---------------------------------------------------
 
   Widget _buildMemberCard(BuildContext context, Member member, int index) {
-    final spans = _placeSpans;
+    final places = _dayPlaces;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
@@ -277,7 +296,7 @@ class _MemberSheetContentState extends State<MemberSheetContent> {
           const SizedBox(height: 12),
 
           // Список мест: только стоянки от 5 минут
-          if (spans.isEmpty)
+          if (places.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
               child: Text(
@@ -292,8 +311,8 @@ class _MemberSheetContentState extends State<MemberSheetContent> {
               ),
             )
           else
-            for (var i = 0; i < spans.length; i++)
-              _buildTimelineItem(spans[i], isLast: i == spans.length - 1),
+            for (var i = 0; i < places.length; i++)
+              _buildTimelineItem(places[i], isLast: i == places.length - 1),
         ],
       ),
     );
@@ -356,46 +375,58 @@ class _MemberSheetContentState extends State<MemberSheetContent> {
   }
 
   /// Статус «сейчас» для вкладки «Сегодня».
-  /// Текущее место — последний по времени спан, даже если он ещё
-  /// не дотянул до 5 минут: главное, что точки в него продолжают
-  /// приходить. Если свежий спан «застоялся», текущим становится
-  /// последнее созревшее место. На «Вчера» статуса нет
+  /// Текущее место — самый свежий спан истории, пока его последняя
+  /// точка не старше 3 минут: он показывается сразу, без порога 5 минут.
+  /// Если свежих точек давно не было — берём последнее созревшее место.
+  /// Спан может начаться вчера — тогда плашка честно покажет «с 21:00».
+  /// На «Вчера» статуса нет
   _TodayStatus? get _todayStatus {
     if (_selectedDay != _DayTab.today) {
       return null;
     }
 
-    final all = _groupedHistory(_dayPoints);
-    if (all.isEmpty) {
+    final spans = _groupedHistory(historyPoints);
+    if (spans.isEmpty) {
       return null;
     }
 
     final now = DateTime.now();
     const freshLimit = Duration(minutes: 3);
-    final matured = [
-      for (final span in all)
-        if (span.duration >= _minStayDuration) span,
-    ];
 
-    var current = all.last;
-    if (current.duration < _minStayDuration &&
-        now.difference(current.end.timestamp) > freshLimit) {
-      // Последний спан перестал получать точки — короткий
-      // переезд, а не место. Берём последнее созревшее
-      if (matured.isEmpty) {
+    var current = spans.last;
+    if (now.difference(current.end.timestamp) > freshLimit) {
+      // Свежих точек давно не было — текущим становится
+      // последнее созревшее место
+      _HistorySpan? matured;
+      for (final span in spans.reversed) {
+        if (span.duration >= _minStayDuration) {
+          matured = span;
+          break;
+        }
+      }
+      if (matured == null) {
         return null;
       }
-      current = matured.last;
+      current = matured;
+    }
+
+    // Без точек за сегодня статуса нет — показывать вчерашнее
+    // место как «сейчас» было бы неправдой
+    final day = _selectedDate;
+    final dayStart = DateTime(day.year, day.month, day.day);
+    if (current.end.timestamp.isBefore(dayStart)) {
+      return null;
     }
 
     // «Откуда»: последнее созревшее место перед текущим
     // с другим адресом — иначе перехода по смыслу нет
     _HistorySpan? previous;
-    for (final span in matured.reversed) {
+    for (final span in spans.reversed) {
       if (identical(span, current)) {
-        continue;
+        break;
       }
-      if (span.address != current.address) {
+      if (span.duration >= _minStayDuration &&
+          span.address != current.address) {
         previous = span;
         break;
       }
@@ -547,9 +578,11 @@ class _MemberSheetContentState extends State<MemberSheetContent> {
 
   // --- Список мест: точка + время сверху, адрес под ними, линия вниз --------
 
-  Widget _buildTimelineItem(_HistorySpan span, {required bool isLast}) {
-    final timeText =
-        '${_formatTime(span.start.timestamp)} – ${_formatTime(span.end.timestamp)}';
+  Widget _buildTimelineItem(_DayPlace place, {required bool isLast}) {
+    // Границы, срезанные полночью, подписываем как 00:00 / 23:59 —
+    // так понятно, что место продолжается с других суток
+    final startText = place.startsBeforeDay ? '00:00' : _formatTime(place.start);
+    final endText = place.endsAfterDay ? '23:59' : _formatTime(place.end);
 
     return IntrinsicHeight(
       child: Row(
@@ -587,7 +620,7 @@ class _MemberSheetContentState extends State<MemberSheetContent> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    timeText,
+                    '$startText – $endText',
                     style: const TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
@@ -596,7 +629,7 @@ class _MemberSheetContentState extends State<MemberSheetContent> {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    span.address,
+                    place.span.address,
                     style: const TextStyle(
                       fontSize: 13,
                       color: AppColors.primaryText,
@@ -625,11 +658,23 @@ class _MemberSheetContentState extends State<MemberSheetContent> {
         builder: (_) => _MemberHistoryMapScreen(
           memberName: member.name,
           currentPoint: widget.memberPoint,
-          history: _dayPoints,
+          history: _dayHistoryForMap(),
           stays: stays,
         ),
       ),
     );
+  }
+
+  /// Точки выбранного дня для карты: от старых к новым
+  List<HistoryPoint> _dayHistoryForMap() {
+    final day = _selectedDate;
+    return [
+      for (final item in historyPoints)
+        if (item.timestamp.year == day.year &&
+            item.timestamp.month == day.month &&
+            item.timestamp.day == day.day)
+          item,
+    ];
   }
 
   Widget _buildBattery(int level) {
@@ -716,6 +761,32 @@ class _HistorySpan {
     }
     return 'Адрес уточняется';
   }
+}
+
+/// Место в разрезе выбранного дня: тот же спан истории,
+/// но с границами, подрезанными по суткам
+class _DayPlace {
+  const _DayPlace({
+    required this.span,
+    required this.start,
+    required this.end,
+    required this.startsBeforeDay,
+    required this.endsAfterDay,
+  });
+
+  final _HistorySpan span;
+
+  /// Начало и конец в пределах выбранных суток
+  final DateTime start;
+  final DateTime end;
+
+  /// Место началось до полуночи — на этой вкладке видно
+  /// только его «утреннюю» часть
+  final bool startsBeforeDay;
+
+  /// Место продолжается после полуночи — на этой вкладке видно
+  /// только его «вечернюю» часть
+  final bool endsAfterDay;
 }
 
 /// Статус «сейчас» для вкладки «Сегодня»:
