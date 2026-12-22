@@ -13,13 +13,19 @@ import 'package:greencircle/core/theme/app_colors.dart';
 /// Выбор дня в карточке истории
 enum _DayTab { today, yesterday }
 
+/// Минимальная длительность, чтобы интервал считался «местом, где был»
+const _minStayDuration = Duration(minutes: 5);
+
 /// Контент нижней панели.
 /// Пока участник выбран, панель никогда не пустая:
 /// в свёрнутом состоянии показывает компактную шапку,
-/// в раскрытом — карточку с последним переходом «Откуда → Куда»,
-/// таймлайном истории и кнопкой перехода к большой карте.
+/// в раскрытом — статус «сейчас» (только на «Сегодня»),
+/// список мест с интервалами «с … до …» и кнопкой перехода к большой карте.
 ///
 /// История фильтруется по выбранному дню — «Сегодня» / «Вчера».
+/// В списке мест показываются только стоянки от 5 минут —
+/// одиночные точки в дороге скрываются.
+/// Статус «сейчас» отражает свежее место сразу, не дожидаясь порога.
 /// Контент НЕ прокручивается сам — скроллит внешний
 /// CustomScrollView панели.
 class MemberSheetContent extends StatefulWidget {
@@ -110,6 +116,16 @@ class _MemberSheetContentState extends State<MemberSheetContent> {
     ];
   }
 
+  /// Места выбранного дня: кластеры точек в пределах 100 метров,
+  /// которые длились от 5 минут. Свежие — сверху.
+  /// Одиночные точки в дороге до порога не дотягивают и не показываются
+  List<_HistorySpan> get _placeSpans {
+    final spans = _groupedHistory(_dayPoints)
+        .where((span) => span.duration >= _minStayDuration)
+        .toList();
+    return spans.reversed.toList();
+  }
+
   // --- Свёрнутая панель: компактная шапка участника -------------------------
 
   Widget _buildCollapsedHeader(Member member, int index) {
@@ -162,8 +178,7 @@ class _MemberSheetContentState extends State<MemberSheetContent> {
   // --- Карточка участника ---------------------------------------------------
 
   Widget _buildMemberCard(BuildContext context, Member member, int index) {
-    // Свежие интервалы сверху
-    final spans = _groupedHistory(_dayPoints).reversed.toList();
+    final spans = _placeSpans;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
@@ -196,6 +211,8 @@ class _MemberSheetContentState extends State<MemberSheetContent> {
               Expanded(
                 child: Text(
                   member.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w700,
@@ -207,12 +224,16 @@ class _MemberSheetContentState extends State<MemberSheetContent> {
             ],
           ),
 
-          // Последний переход: откуда → где сейчас
-          ...switch (_lastMove) {
+          // Статус «сейчас»: переход или текущее место.
+          // Показывается только на вкладке «Сегодня» —
+          // на «Вчера» он уже не актуален
+          ...switch (_todayStatus) {
             null => [],
-            final move => [
+            final status => [
               const SizedBox(height: 8),
-              _buildMoveCard(move),
+              status.isMove
+                  ? _buildMoveCard(status.previous!, status.current)
+                  : _buildCurrentPlaceCard(status.current),
             ],
           },
 
@@ -255,14 +276,15 @@ class _MemberSheetContentState extends State<MemberSheetContent> {
 
           const SizedBox(height: 12),
 
-          // Таймлайн: точка — время — адрес под ним — линия вниз
+          // Список мест: только стоянки от 5 минут
           if (spans.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
               child: Text(
                 _selectedDay == _DayTab.today
-                    ? 'Точек пока нет — подвигайся, история запишется сама'
-                    : 'За вчера точек нет',
+                    ? 'Мест, где ты был подольше, пока не набралось — '
+                    'подвигайся, история запишется сама'
+                    : 'За вчера постоянных мест нет',
                 style: const TextStyle(
                   fontSize: 13,
                   color: AppColors.darkGray,
@@ -312,46 +334,79 @@ class _MemberSheetContentState extends State<MemberSheetContent> {
     );
   }
 
-  /// Подряд идущие точки с одинаковым адресом
-  /// схлопываются в один интервал «с … до …»
+  /// Подряд идущие точки в пределах 100 метров от центра —
+  /// одно место. Пока участник идёт пешком, центр уходит
+  /// и кластер рвётся — дорога не склеивается в «место»
   List<_HistorySpan> _groupedHistory(List<HistoryPoint> points) {
+    const placeRadius = 100.0; // метров
+
+    final distance = const Distance();
     final spans = <_HistorySpan>[];
 
     for (final item in points) {
-      final address = item.address;
-
-      // Адрес ещё не подтянулся — не группируем,
-      // чтобы не склеить разные места под «Адрес уточняется»
-      if (address == null || address.isEmpty) {
-        spans.add(_HistorySpan(item, item));
-        continue;
-      }
-
       final last = spans.isNotEmpty ? spans.last : null;
-      if (last != null && last.address == address) {
-        // Тот же адрес подряд — растягиваем интервал
-        last.end = item;
+      if (last != null && distance(last.center, item.point) <= placeRadius) {
+        last.add(item);
       } else {
-        spans.add(_HistorySpan(item, item));
+        spans.add(_HistorySpan(item));
       }
     }
 
     return spans;
   }
 
-  /// Последний переход: свежий интервал — «куда», предыдущий — «откуда».
-  /// Один спан = участник весь день на одном месте, перехода нет
-  _LastMove? get _lastMove {
-    final spans = _groupedHistory(_dayPoints).reversed.toList();
-    if (spans.isEmpty || spans.length < 2) {
+  /// Статус «сейчас» для вкладки «Сегодня».
+  /// Текущее место — последний по времени спан, даже если он ещё
+  /// не дотянул до 5 минут: главное, что точки в него продолжают
+  /// приходить. Если свежий спан «застоялся», текущим становится
+  /// последнее созревшее место. На «Вчера» статуса нет
+  _TodayStatus? get _todayStatus {
+    if (_selectedDay != _DayTab.today) {
       return null;
     }
-    return _LastMove(from: spans[1], to: spans.first);
+
+    final all = _groupedHistory(_dayPoints);
+    if (all.isEmpty) {
+      return null;
+    }
+
+    final now = DateTime.now();
+    const freshLimit = Duration(minutes: 3);
+    final matured = [
+      for (final span in all)
+        if (span.duration >= _minStayDuration) span,
+    ];
+
+    var current = all.last;
+    if (current.duration < _minStayDuration &&
+        now.difference(current.end.timestamp) > freshLimit) {
+      // Последний спан перестал получать точки — короткий
+      // переезд, а не место. Берём последнее созревшее
+      if (matured.isEmpty) {
+        return null;
+      }
+      current = matured.last;
+    }
+
+    // «Откуда»: последнее созревшее место перед текущим
+    // с другим адресом — иначе перехода по смыслу нет
+    _HistorySpan? previous;
+    for (final span in matured.reversed) {
+      if (identical(span, current)) {
+        continue;
+      }
+      if (span.address != current.address) {
+        previous = span;
+        break;
+      }
+    }
+
+    return _TodayStatus(current, previous);
   }
 
   // --- Карточка перехода: Откуда → Где сейчас -------------------------------
 
-  Widget _buildMoveCard(_LastMove move) {
+  Widget _buildMoveCard(_HistorySpan from, _HistorySpan to) {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(12),
@@ -376,7 +431,7 @@ class _MemberSheetContentState extends State<MemberSheetContent> {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  move.from.address,
+                  from.address,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
@@ -387,7 +442,7 @@ class _MemberSheetContentState extends State<MemberSheetContent> {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  'ушёл в ${_formatTime(move.from.end.timestamp)}',
+                  'ушёл в ${_formatTime(from.end.timestamp)}',
                   style: const TextStyle(
                     fontSize: 11,
                     color: AppColors.darkGray,
@@ -421,7 +476,7 @@ class _MemberSheetContentState extends State<MemberSheetContent> {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  move.to.address,
+                  to.address,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
@@ -432,7 +487,7 @@ class _MemberSheetContentState extends State<MemberSheetContent> {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  'с ${_formatTime(move.to.start.timestamp)}',
+                  'с ${_formatTime(to.start.timestamp)}',
                   style: const TextStyle(
                     fontSize: 11,
                     color: AppColors.darkGray,
@@ -446,12 +501,55 @@ class _MemberSheetContentState extends State<MemberSheetContent> {
     );
   }
 
-  // --- Таймлайн: точка + время сверху, адрес под ними, линия вниз -----------
+  /// Участник на одном месте: адрес и время, с которого он там
+  Widget _buildCurrentPlaceCard(_HistorySpan current) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.mint.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Где сейчас',
+            style: const TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: AppColors.darkGray,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            current.address,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: AppColors.primaryText,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            'с ${_formatTime(current.start.timestamp)}',
+            style: const TextStyle(
+              fontSize: 11,
+              color: AppColors.darkGray,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // --- Список мест: точка + время сверху, адрес под ними, линия вниз --------
 
   Widget _buildTimelineItem(_HistorySpan span, {required bool isLast}) {
-    final timeText = span.start.timestamp == span.end.timestamp
-        ? _formatTime(span.start.timestamp)
-        : '${_formatTime(span.start.timestamp)} – ${_formatTime(span.end.timestamp)}';
+    final timeText =
+        '${_formatTime(span.start.timestamp)} – ${_formatTime(span.end.timestamp)}';
 
     return IntrinsicHeight(
       child: Row(
@@ -579,23 +677,58 @@ class _MemberSheetContentState extends State<MemberSheetContent> {
   }
 }
 
-/// Один интервал истории: от точки старта до точки конца
-/// с одинаковым адресом
+/// Место пребывания: подряд идущие точки в пределах радиуса.
+/// Хранит все свои точки — адрес берёт из самой свежей, у которой он есть
 class _HistorySpan {
-  _HistorySpan(this.start, this.end);
+  _HistorySpan(HistoryPoint first) {
+    add(first);
+  }
 
-  final HistoryPoint start;
-  HistoryPoint end;
+  final List<HistoryPoint> items = [];
 
-  String get address => start.address ?? 'Адрес уточняется';
+  double latSum = 0;
+  double lonSum = 0;
+
+  void add(HistoryPoint item) {
+    items.add(item);
+    latSum += item.point.latitude;
+    lonSum += item.point.longitude;
+  }
+
+  HistoryPoint get start => items.first;
+  HistoryPoint get end => items.last;
+
+  LatLng get center =>
+      LatLng(latSum / items.length, lonSum / items.length);
+
+  Duration get duration =>
+      end.timestamp.difference(start.timestamp);
+
+  /// Самый свежий известный адрес среди точек места.
+  /// Если место чуть «ползло» в пределах радиуса,
+  /// карточка покажет актуальный адрес, а не первоначальный
+  String get address {
+    for (final item in items.reversed) {
+      final value = item.address;
+      if (value != null && value.isNotEmpty) {
+        return value;
+      }
+    }
+    return 'Адрес уточняется';
+  }
 }
 
-/// Последний переход участника: откуда ушёл и где оказался
-class _LastMove {
-  _LastMove({required this.from, required this.to});
+/// Статус «сейчас» для вкладки «Сегодня»:
+/// либо текущее место (previous == null), либо переход «откуда → куда»
+class _TodayStatus {
+  const _TodayStatus(this.current, this.previous);
 
-  final _HistorySpan from;
-  final _HistorySpan to;
+  final _HistorySpan current;
+
+  /// Предыдущее место дня — если переход был
+  final _HistorySpan? previous;
+
+  bool get isMove => previous != null;
 }
 
 /// Кластер точек истории в пределах радиуса — место долгого пребывания.
