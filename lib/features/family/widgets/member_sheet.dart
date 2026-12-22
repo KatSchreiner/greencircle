@@ -25,6 +25,8 @@ const _minStayDuration = Duration(minutes: 5);
 /// Места группируются по всей истории, поэтому стоянка через полночь
 /// («дома с 21:00 до 08:00») — одно место: на «Вчера» виден её вечерний
 /// кусок, на «Сегодня» — утренний.
+/// Если центр места лежит внутри зоны — показывается имя зоны,
+/// иначе строка геокодера.
 /// В списке мест показываются только стоянки от 5 минут —
 /// одиночные точки в дороге скрываются.
 /// Контент НЕ прокручивается сам — скроллит внешний
@@ -374,6 +376,18 @@ class _MemberSheetContentState extends State<MemberSheetContent> {
     return spans;
   }
 
+  /// Адрес места для показа: если центр лежит внутри зоны —
+  /// имя зоны («Дом», «Школа»), иначе строка геокодера.
+  /// Зоны стабильнее геокодера и не зависят от формулировок адресов
+  String _displayAddress(_HistorySpan span) {
+    for (final zone in repository.zones) {
+      if (zone.contains(span.center)) {
+        return zone.name;
+      }
+    }
+    return span.address;
+  }
+
   /// Статус «сейчас» для вкладки «Сегодня».
   /// Текущее место — самый свежий спан истории, пока его последняя
   /// точка не старше 3 минут: он показывается сразу, без порога 5 минут.
@@ -462,7 +476,7 @@ class _MemberSheetContentState extends State<MemberSheetContent> {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  from.address,
+                  _displayAddress(from),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
@@ -507,7 +521,7 @@ class _MemberSheetContentState extends State<MemberSheetContent> {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  to.address,
+                  _displayAddress(to),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
@@ -554,7 +568,7 @@ class _MemberSheetContentState extends State<MemberSheetContent> {
           ),
           const SizedBox(height: 2),
           Text(
-            current.address,
+            _displayAddress(current),
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(
@@ -581,7 +595,8 @@ class _MemberSheetContentState extends State<MemberSheetContent> {
   Widget _buildTimelineItem(_DayPlace place, {required bool isLast}) {
     // Границы, срезанные полночью, подписываем как 00:00 / 23:59 —
     // так понятно, что место продолжается с других суток
-    final startText = place.startsBeforeDay ? '00:00' : _formatTime(place.start);
+    final startText =
+    place.startsBeforeDay ? '00:00' : _formatTime(place.start);
     final endText = place.endsAfterDay ? '23:59' : _formatTime(place.end);
 
     return IntrinsicHeight(
@@ -629,7 +644,7 @@ class _MemberSheetContentState extends State<MemberSheetContent> {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    place.span.address,
+                    _displayAddress(place.span),
                     style: const TextStyle(
                       fontSize: 13,
                       color: AppColors.primaryText,
