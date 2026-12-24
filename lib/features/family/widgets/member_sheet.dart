@@ -13,7 +13,9 @@ import 'package:greencircle/core/theme/app_colors.dart';
 /// Выбор дня в карточке истории
 enum _DayTab { today, yesterday }
 
-/// Минимальная длительность, чтобы интервал считался «местом, где был»
+/// Минимальная длительность, чтобы интервал считался «местом, где был».
+/// Незрелые места (меньше этого порога) всё равно показываются в списке
+/// как «сейчас», чтобы интерфейс не выглядел зависшим
 const _minStayDuration = Duration(minutes: 5);
 
 /// Контент нижней панели.
@@ -27,8 +29,8 @@ const _minStayDuration = Duration(minutes: 5);
 /// кусок, на «Сегодня» — утренний.
 /// Если центр места лежит внутри зоны — показывается имя зоны,
 /// иначе строка геокодера.
-/// В списке мест показываются только стоянки от 5 минут —
-/// одиночные точки в дороге скрываются.
+/// В списке мест показываются созревшие стоянки от 5 минут,
+/// а текущее незрелое место — сразу, с меткой «сейчас».
 /// Контент НЕ прокручивается сам — скроллит внешний
 /// CustomScrollView панели.
 class MemberSheetContent extends StatefulWidget {
@@ -169,13 +171,13 @@ class _MemberSheetContentState extends State<MemberSheetContent> {
           end: DateTime.now(),
           startsBeforeDay: last.start.timestamp.isBefore(dayStart),
           endsAfterDay: false,
+          isCurrent: true,
         ));
       }
     }
 
     return result.reversed.toList();
   }
-
 
   // --- Свёрнутая панель: компактная шапка участника -------------------------
 
@@ -327,7 +329,7 @@ class _MemberSheetContentState extends State<MemberSheetContent> {
 
           const SizedBox(height: 12),
 
-          // Список мест: только стоянки от 5 минут
+          // Список мест: созревшие стоянки и текущее место «сейчас»
           if (places.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
@@ -483,7 +485,7 @@ class _MemberSheetContentState extends State<MemberSheetContent> {
     return _TodayStatus(current, previous);
   }
 
-  // --- Карточка перехода: Откуда → Где сейчас -------------------------------
+  // --- Карточка перехода: Где был → Где сейчас -------------------------------
 
   Widget _buildMoveCard(_HistorySpan from, _HistorySpan to) {
     return Container(
@@ -500,7 +502,7 @@ class _MemberSheetContentState extends State<MemberSheetContent> {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Откуда: адрес и когда ушёл
+            // Где был: адрес и когда ушёл
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -537,7 +539,7 @@ class _MemberSheetContentState extends State<MemberSheetContent> {
             ),
 
             // Стрелка — по вертикальной середине строки:
-            // Align теперь растянут на высоту Row и центрует иконку
+            // Align растянут на высоту Row и центрует иконку
             Align(
               alignment: Alignment.center,
               widthFactor: 1,
@@ -551,7 +553,7 @@ class _MemberSheetContentState extends State<MemberSheetContent> {
               ),
             ),
 
-            // Куда: адрес и когда пришёл
+            // Где сейчас: адрес и когда пришёл
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -591,7 +593,6 @@ class _MemberSheetContentState extends State<MemberSheetContent> {
       ),
     );
   }
-
 
   /// Участник на одном месте: адрес и время, с которого он там
   Widget _buildCurrentPlaceCard(_HistorySpan current) {
@@ -647,6 +648,53 @@ class _MemberSheetContentState extends State<MemberSheetContent> {
     place.startsBeforeDay ? '00:00' : _formatTime(place.start);
     final endText = place.endsAfterDay ? '23:59' : _formatTime(place.end);
 
+    // Текущее незрелое место — живая строка: вместо конечного
+    // времени метка «сейчас» мятным, чтобы было видно,
+    // что место ещё формируется и адрес может уточниться
+    final Widget timeWidget;
+    if (place.isCurrent) {
+      timeWidget = Row(
+        children: [
+          Text(
+            'с $startText',
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: AppColors.mint,
+            ),
+          ),
+          const SizedBox(width: 6),
+          Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 6,
+              vertical: 2,
+            ),
+            decoration: BoxDecoration(
+              color: AppColors.mint.withValues(alpha: 0.15),
+              borderRadius: BorderRadius.circular(4),
+            ),
+            child: const Text(
+              'сейчас',
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.w600,
+                color: AppColors.mint,
+              ),
+            ),
+          ),
+        ],
+      );
+    } else {
+      timeWidget = Text(
+        '$startText – $endText',
+        style: const TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w700,
+          color: AppColors.darkGray,
+        ),
+      );
+    }
+
     return IntrinsicHeight(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -658,8 +706,10 @@ class _MemberSheetContentState extends State<MemberSheetContent> {
                 width: 10,
                 height: 10,
                 margin: const EdgeInsets.only(top: 3),
-                decoration: const BoxDecoration(
-                  color: AppColors.mint,
+                decoration: BoxDecoration(
+                  color: place.isCurrent
+                      ? AppColors.mint
+                      : AppColors.mint,
                   shape: BoxShape.circle,
                 ),
               ),
@@ -682,14 +732,7 @@ class _MemberSheetContentState extends State<MemberSheetContent> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    '$startText – $endText',
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.darkGray,
-                    ),
-                  ),
+                  timeWidget,
                   const SizedBox(height: 2),
                   Text(
                     _displayAddress(place.span),
@@ -835,6 +878,7 @@ class _DayPlace {
     required this.end,
     required this.startsBeforeDay,
     required this.endsAfterDay,
+    this.isCurrent = false,
   });
 
   final _HistorySpan span;
@@ -850,6 +894,10 @@ class _DayPlace {
   /// Место продолжается после полуночи — на этой вкладке видно
   /// только его «вечернюю» часть
   final bool endsAfterDay;
+
+  /// Текущее незрелое место: участник всё ещё здесь,
+  /// конец интервала «ползёт» до следующей точки
+  final bool isCurrent;
 }
 
 /// Статус «сейчас» для вкладки «Сегодня»:
