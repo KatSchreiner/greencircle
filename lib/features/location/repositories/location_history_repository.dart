@@ -6,6 +6,7 @@ import 'package:geocoding/geocoding.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:greencircle/features/location/services/location_timeline_service.dart';
 import '../../../../core/utils/geo.dart';
 import '../models/history_point.dart';
 import '../models/stay.dart';
@@ -154,35 +155,23 @@ class LocationHistoryRepository extends ChangeNotifier {
     ];
   }
 
-  /// Подряд идущие точки не дальше 100 м, стояние от 5 минут.
+  /// Подряд идущие точки не дальше placeRadius, стояние от 5 минут —
+  /// правила теперь живут в LocationTimelineService
   List<Stay> staysForDay(DateTime day) {
     final points = historyForDay(day);
-    final stays = <Stay>[];
-    var segmentStart = 0;
-
-    for (var i = 1; i <= points.length; i++) {
-      final isBoundary = i == points.length ||
-          distanceMeters(points[i - 1].point, points[i].point) > 100;
-
-      if (!isBoundary) continue;
-
-      final segment = points.sublist(segmentStart, i);
-      final duration =
-      segment.last.timestamp.difference(segment.first.timestamp);
-
-      if (duration >= const Duration(minutes: 5)) {
-        final center = segment[segment.length ~/ 2].point;
-        stays.add(Stay(
-          start: segment.first.timestamp,
-          end: segment.last.timestamp,
-          point: center,
-          zoneName: _zones.zoneNameFor(center),
-        ));
-      }
-      segmentStart = i;
-    }
-    return stays;
+    final timeline = LocationTimelineService();
+    return [
+      for (final span in timeline.spans(points))
+        if (span.duration >= LocationTimelineService.minStayDuration)
+          Stay(
+            start: span.start.timestamp,
+            end: span.end.timestamp,
+            point: span.center,
+            zoneName: _zones.zoneNameFor(span.center),
+          ),
+    ];
   }
+
 
   @override
   void dispose() {

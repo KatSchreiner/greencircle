@@ -8,15 +8,11 @@ import 'package:greencircle/features/family/models/member.dart';
 import 'package:greencircle/features/family/repositories/family_repository.dart';
 import 'package:greencircle/features/location/models/history_point.dart';
 import 'package:greencircle/features/location/models/stay.dart';
+import 'package:greencircle/features/location/services/location_timeline_service.dart';
 import 'package:greencircle/core/theme/app_colors.dart';
 
 /// Выбор дня в карточке истории
 enum _DayTab { today, yesterday }
-
-/// Минимальная длительность, чтобы интервал считался «местом, где был».
-/// Незрелые места (меньше этого порога) всё равно показываются в списке
-/// как «сейчас», чтобы интерфейс не выглядел зависшим
-const _minStayDuration = Duration(minutes: 5);
 
 /// Контент нижней панели.
 /// Пока участник выбран, панель никогда не пустая:
@@ -72,6 +68,9 @@ class MemberSheetContent extends StatefulWidget {
 class _MemberSheetContentState extends State<MemberSheetContent> {
   _DayTab _selectedDay = _DayTab.today;
 
+  /// Единые правила «что считать местом» — общие с картой и репозиторием
+  final LocationTimelineService _timeline = LocationTimelineService();
+
   FamilyRepository get repository => widget.repository;
   List<HistoryPoint> get historyPoints => widget.historyPoints;
   List<Stay> get stays => widget.stays;
@@ -122,7 +121,7 @@ class _MemberSheetContentState extends State<MemberSheetContent> {
     final dayStart = DateTime(day.year, day.month, day.day);
     final dayEnd = dayStart.add(const Duration(days: 1));
 
-    final spans = _groupedHistory(historyPoints);
+    final spans = _timeline.spans(historyPoints);
     final result = <_DayPlace>[];
 
     for (final span in spans) {
@@ -139,7 +138,7 @@ class _MemberSheetContentState extends State<MemberSheetContent> {
       span.end.timestamp.isAfter(dayEnd) ? dayEnd : span.end.timestamp;
 
       final duration = clippedEnd.difference(clippedStart);
-      if (duration < _minStayDuration) {
+      if (duration < LocationTimelineService.minStayDuration) {
         continue;
       }
 
@@ -161,7 +160,8 @@ class _MemberSheetContentState extends State<MemberSheetContent> {
       final last = spans.last;
       final overlaps = last.end.timestamp.isAfter(dayStart) &&
           last.start.timestamp.isBefore(dayEnd);
-      final matured = last.duration >= _minStayDuration;
+      final matured =
+          last.duration >= LocationTimelineService.minStayDuration;
       if (overlaps && !matured) {
         result.add(_DayPlace(
           span: last,
@@ -387,33 +387,10 @@ class _MemberSheetContentState extends State<MemberSheetContent> {
     );
   }
 
-  /// Подряд идущие точки в пределах 100 метров от ПЕРВОЙ точки —
-  /// одно место. Якорь — начало места: как только участник ушла
-  /// дальше 100 метров от него, место заканчивается.
-  /// Так дорога и переезд не «затягивают» старую запись в новый адрес
-  List<_HistorySpan> _groupedHistory(List<HistoryPoint> points) {
-    const placeRadius = 100.0; // метров
-
-    final distance = const Distance();
-    final spans = <_HistorySpan>[];
-
-    for (final item in points) {
-      final last = spans.isNotEmpty ? spans.last : null;
-      if (last != null &&
-          distance(last.start.point, item.point) <= placeRadius) {
-        last.add(item);
-      } else {
-        spans.add(_HistorySpan(item));
-      }
-    }
-
-    return spans;
-  }
-
   /// Адрес места для показа: если центр лежит внутри зоны —
   /// имя зоны («Дом», «Школа»), иначе строка геокодера.
   /// Зоны стабильнее геокодера и не зависят от формулировок адресов
-  String _displayAddress(_HistorySpan span) {
+  String _displayAddress(HistorySpan span) {
     for (final zone in repository.zones) {
       if (zone.contains(span.center)) {
         return zone.name;
@@ -433,7 +410,7 @@ class _MemberSheetContentState extends State<MemberSheetContent> {
       return null;
     }
 
-    final spans = _groupedHistory(historyPoints);
+    final spans = _timeline.spans(historyPoints);
     if (spans.isEmpty) {
       return null;
     }
@@ -445,9 +422,9 @@ class _MemberSheetContentState extends State<MemberSheetContent> {
     if (now.difference(current.end.timestamp) > freshLimit) {
       // Свежих точек давно не было — текущим становится
       // последнее созревшее место
-      _HistorySpan? matured;
+      HistorySpan? matured;
       for (final span in spans.reversed) {
-        if (span.duration >= _minStayDuration) {
+        if (span.duration >= LocationTimelineService.minStayDuration) {
           matured = span;
           break;
         }
@@ -470,12 +447,12 @@ class _MemberSheetContentState extends State<MemberSheetContent> {
     // с другим адресом — иначе перехода по смыслу нет.
     // Текущий спан пропускаем (continue), а не прерываем перебор:
     // он последний в списке, и break здесь съел бы поиск навсегда
-    _HistorySpan? previous;
+    HistorySpan? previous;
     for (final span in spans.reversed) {
       if (identical(span, current)) {
         continue;
       }
-      if (span.duration >= _minStayDuration &&
+      if (span.duration >= LocationTimelineService.minStayDuration &&
           span.address != current.address) {
         previous = span;
         break;
@@ -487,7 +464,7 @@ class _MemberSheetContentState extends State<MemberSheetContent> {
 
   // --- Карточка перехода: Где был → Где сейчас -------------------------------
 
-  Widget _buildMoveCard(_HistorySpan from, _HistorySpan to) {
+  Widget _buildMoveCard(HistorySpan from, HistorySpan to) {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(12),
@@ -595,7 +572,7 @@ class _MemberSheetContentState extends State<MemberSheetContent> {
   }
 
   /// Участник на одном месте: адрес и время, с которого он там
-  Widget _buildCurrentPlaceCard(_HistorySpan current) {
+  Widget _buildCurrentPlaceCard(HistorySpan current) {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(12),
@@ -706,10 +683,8 @@ class _MemberSheetContentState extends State<MemberSheetContent> {
                 width: 10,
                 height: 10,
                 margin: const EdgeInsets.only(top: 3),
-                decoration: BoxDecoration(
-                  color: place.isCurrent
-                      ? AppColors.mint
-                      : AppColors.mint,
+                decoration: const BoxDecoration(
+                  color: AppColors.mint,
                   shape: BoxShape.circle,
                 ),
               ),
@@ -828,47 +803,6 @@ class _MemberSheetContentState extends State<MemberSheetContent> {
   }
 }
 
-/// Место пребывания: подряд идущие точки в пределах радиуса.
-/// Хранит все свои точки — адрес берёт из самой свежей, у которой он есть
-class _HistorySpan {
-  _HistorySpan(HistoryPoint first) {
-    add(first);
-  }
-
-  final List<HistoryPoint> items = [];
-
-  double latSum = 0;
-  double lonSum = 0;
-
-  void add(HistoryPoint item) {
-    items.add(item);
-    latSum += item.point.latitude;
-    lonSum += item.point.longitude;
-  }
-
-  HistoryPoint get start => items.first;
-  HistoryPoint get end => items.last;
-
-  LatLng get center =>
-      LatLng(latSum / items.length, lonSum / items.length);
-
-  Duration get duration =>
-      end.timestamp.difference(start.timestamp);
-
-  /// Самый свежий известный адрес среди точек места.
-  /// Если место чуть «ползло» в пределах радиуса,
-  /// карточка покажет актуальный адрес, а не первоначальный
-  String get address {
-    for (final item in items.reversed) {
-      final value = item.address;
-      if (value != null && value.isNotEmpty) {
-        return value;
-      }
-    }
-    return 'Адрес уточняется';
-  }
-}
-
 /// Место в разрезе выбранного дня: тот же спан истории,
 /// но с границами, подрезанными по суткам
 class _DayPlace {
@@ -881,7 +815,7 @@ class _DayPlace {
     this.isCurrent = false,
   });
 
-  final _HistorySpan span;
+  final HistorySpan span;
 
   /// Начало и конец в пределах выбранных суток
   final DateTime start;
@@ -905,48 +839,17 @@ class _DayPlace {
 class _TodayStatus {
   const _TodayStatus(this.current, this.previous);
 
-  final _HistorySpan current;
+  final HistorySpan current;
 
   /// Предыдущее место дня — если переход был
-  final _HistorySpan? previous;
+  final HistorySpan? previous;
 
   bool get isMove => previous != null;
 }
 
-/// Кластер точек истории в пределах радиуса — место долгого пребывания.
-/// Хранит все свои точки, чтобы соседние кластеры одного места
-/// можно было слить в один
-class _StayCluster {
-  final List<HistoryPoint> items = [];
-
-  double latSum = 0;
-  double lonSum = 0;
-  int count = 0;
-  DateTime? start;
-  DateTime? end;
-
-  void add(HistoryPoint item) {
-    items.add(item);
-    latSum += item.point.latitude;
-    lonSum += item.point.longitude;
-    count++;
-    if (start == null || item.timestamp.isBefore(start!)) {
-      start = item.timestamp;
-    }
-    if (end == null || item.timestamp.isAfter(end!)) {
-      end = item.timestamp;
-    }
-  }
-
-  LatLng get center => LatLng(latSum / count, lonSum / count);
-
-  Duration get duration =>
-      start == null || end == null ? Duration.zero : end!.difference(start!);
-}
-
 /// Большая карта с историей: маршрут за выбранный день и кругляшки
-/// на местах, где участник стоял долго. Места вычисляются из самой
-/// истории — соседние точки в пределах 50 метров и дольше 5 минут.
+/// на местах, где участник стоял долго. Кластеры вычисляет
+/// LocationTimelineService — те же правила, что и в панели.
 /// Пока карта открыта, кластеры и трек пересчитываются раз в 30 секунд,
 /// а текущая позиция продлевает последний кластер — метка «я здесь уже
 /// N минут» появляется, даже если геолокатор молчит
@@ -971,6 +874,8 @@ class _MemberHistoryMapScreen extends StatefulWidget {
 }
 
 class _MemberHistoryMapScreenState extends State<_MemberHistoryMapScreen> {
+  final LocationTimelineService _timeline = LocationTimelineService();
+
   Timer? _refreshTimer;
 
   @override
@@ -991,69 +896,6 @@ class _MemberHistoryMapScreenState extends State<_MemberHistoryMapScreen> {
   List<LatLng> get _trackPoints => [
     for (final p in widget.history) p.point,
   ];
-
-  /// Группируем подряд идущие точки: пока соседние в пределах 50 метров —
-  /// одна стоянка. Сливаем кластеры, центры которых совпали
-  /// (отошёл на 30 м и вернулся), и оставляем только те,
-  /// что длятся дольше 5 минут
-  List<_StayCluster> _buildClusters() {
-    const clusterRadius = 50.0; // метров
-    const minDuration = Duration(minutes: 5);
-
-    final distance = const Distance();
-    final clusters = <_StayCluster>[];
-
-    _StayCluster? current;
-    for (final item in widget.history) {
-      if (current == null) {
-        current = _StayCluster()..add(item);
-        continue;
-      }
-
-      // Якорь — первая точка кластера: ушла дальше 50 метров —
-      // кластер закончился, дорога не затягивается в одну стоянку
-      final drift = distance(current.items.first.point, item.point);
-      if (drift <= clusterRadius) {
-        current.add(item);
-      } else {
-        if (current.duration >= minDuration) {
-          clusters.add(current);
-        }
-        current = _StayCluster()..add(item);
-      }
-    }
-    if (current != null && current.duration >= minDuration) {
-      clusters.add(current);
-    }
-
-    // Стоим на месте прямо сейчас: последний кластер продлеваем
-    // до текущего момента, даже если новых точек ещё не было
-    final now = DateTime.now();
-    final currentPoint = widget.currentPoint;
-    if (currentPoint != null && clusters.isNotEmpty) {
-      final last = clusters.last;
-      if (distance(last.items.first.point, currentPoint) <= clusterRadius) {
-        last.add(HistoryPoint(point: currentPoint, timestamp: now));
-      }
-    }
-
-    // Кластеры, центры которых ближе clusterRadius — одно и то же место.
-    // Сливаем, иначе плашки налезают друг на друга
-    final merged = <_StayCluster>[];
-    for (final cluster in clusters) {
-      if (merged.isNotEmpty &&
-          distance(merged.last.center, cluster.center) <= clusterRadius) {
-        for (final item in cluster.items) {
-          merged.last.add(item);
-        }
-      } else {
-        merged.add(cluster);
-      }
-    }
-
-    merged.removeWhere((c) => c.duration < minDuration);
-    return merged;
-  }
 
   String _formatTime(DateTime time) {
     final hh = time.hour.toString().padLeft(2, '0');
@@ -1138,7 +980,10 @@ class _MemberHistoryMapScreenState extends State<_MemberHistoryMapScreen> {
   Widget build(BuildContext context) {
     final hasTrack = _trackPoints.length > 1;
 
-    final clusters = _buildClusters();
+    final clusters = _timeline.clusters(
+      widget.history,
+      currentPoint: widget.currentPoint,
+    );
     final showClusterMarkers = clusters.isNotEmpty;
 
     final center = widget.currentPoint ??
@@ -1292,7 +1137,6 @@ class _MemberHistoryMapScreenState extends State<_MemberHistoryMapScreen> {
                 ),
             ],
           ),
-
         ],
       ),
     );
