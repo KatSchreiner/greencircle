@@ -355,9 +355,10 @@ class _MemberSheetContentState extends State<MemberSheetContent> {
     );
   }
 
-  /// Подряд идущие точки в пределах 100 метров от центра —
-  /// одно место. Пока участник идёт пешком, центр уходит
-  /// и кластер рвётся — дорога не склеивается в «место»
+  /// Подряд идущие точки в пределах 100 метров от ПЕРВОЙ точки —
+  /// одно место. Якорь — начало места: как только участник ушла
+  /// дальше 100 метров от него, место заканчивается.
+  /// Так дорога и переезд не «затягивают» старую запись в новый адрес
   List<_HistorySpan> _groupedHistory(List<HistoryPoint> points) {
     const placeRadius = 100.0; // метров
 
@@ -366,7 +367,8 @@ class _MemberSheetContentState extends State<MemberSheetContent> {
 
     for (final item in points) {
       final last = spans.isNotEmpty ? spans.last : null;
-      if (last != null && distance(last.center, item.point) <= placeRadius) {
+      if (last != null &&
+          distance(last.start.point, item.point) <= placeRadius) {
         last.add(item);
       } else {
         spans.add(_HistorySpan(item));
@@ -433,11 +435,13 @@ class _MemberSheetContentState extends State<MemberSheetContent> {
     }
 
     // «Откуда»: последнее созревшее место перед текущим
-    // с другим адресом — иначе перехода по смыслу нет
+    // с другим адресом — иначе перехода по смыслу нет.
+    // Текущий спан пропускаем (continue), а не прерываем перебор:
+    // он последний в списке, и break здесь съел бы поиск навсегда
     _HistorySpan? previous;
     for (final span in spans.reversed) {
       if (identical(span, current)) {
-        break;
+        continue;
       }
       if (span.duration >= _minStayDuration &&
           span.address != current.address) {
@@ -460,6 +464,11 @@ class _MemberSheetContentState extends State<MemberSheetContent> {
         borderRadius: BorderRadius.circular(12),
       ),
       child: Row(
+        // CrossAxisAlignment.start у Row выравнивает детей ПО ВЕРТИКАЛИ
+        // к верхнему краю — у Row «cross axis» это вертикаль.
+        // Строка crossAxisAlignment в Column ниже отвечает за другое:
+        // прижимает тексты к левому краю внутри колонки
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Откуда: адрес и когда ушёл
           Expanded(
@@ -467,7 +476,7 @@ class _MemberSheetContentState extends State<MemberSheetContent> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Откуда',
+                  'Где был',
                   style: const TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w600,
@@ -557,6 +566,7 @@ class _MemberSheetContentState extends State<MemberSheetContent> {
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
         children: [
           Text(
             'Где сейчас',
@@ -914,7 +924,9 @@ class _MemberHistoryMapScreenState extends State<_MemberHistoryMapScreen> {
         continue;
       }
 
-      final drift = distance(current.center, item.point);
+      // Якорь — первая точка кластера: ушла дальше 50 метров —
+      // кластер закончился, дорога не затягивается в одну стоянку
+      final drift = distance(current.items.first.point, item.point);
       if (drift <= clusterRadius) {
         current.add(item);
       } else {
@@ -934,7 +946,7 @@ class _MemberHistoryMapScreenState extends State<_MemberHistoryMapScreen> {
     final currentPoint = widget.currentPoint;
     if (currentPoint != null && clusters.isNotEmpty) {
       final last = clusters.last;
-      if (distance(last.center, currentPoint) <= clusterRadius) {
+      if (distance(last.items.first.point, currentPoint) <= clusterRadius) {
         last.add(HistoryPoint(point: currentPoint, timestamp: now));
       }
     }
