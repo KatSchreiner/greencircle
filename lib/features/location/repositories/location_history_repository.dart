@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -13,7 +14,13 @@ import 'safe_zone_repository.dart';
 class LocationHistoryRepository extends ChangeNotifier {
   static const _key = 'location_history';
 
-  static const _historyLimit = 500;
+  /// Предохранитель от аномалии: основной ретеншн — по времени.
+  /// 2000 точек при heartbeat раз в минуту — больше суток,
+  /// значит «Вчера» доживает до вечера гарантированно
+  static const _historyLimit = 2000;
+
+  /// Сколько дней хранить историю
+  static const _retention = Duration(days: 7);
 
   final SafeZoneRepository _zones;
   LocationHistoryRepository(this._zones);
@@ -21,6 +28,13 @@ class LocationHistoryRepository extends ChangeNotifier {
   final Geocoding _geocoding = Geocoding();
 
   final List<HistoryPoint> _history = [];
+
+  /// Очередь геокодинга: запросы идут строго по одному.
+  /// Параллельный шквал вызовов placemarkFromCoordinates
+  /// геокодер и ОС-сервис не любят — часть может отвалиться молча
+  Future<void> _geocodeQueue = Future.value();
+
+  Timer? _saveDebounce;
 
   List<HistoryPoint> get history => List.unmodifiable(_history);
 
@@ -41,9 +55,11 @@ class LocationHistoryRepository extends ChangeNotifier {
       }
     }
 
-    for (final item in _history.reversed.take(30)) {
+    _pruneOld();
+
+    for (final item in _history) {
       if (item.address == null) {
-        _resolveAddress(item);
+        _enqueueGeocode(item);
       }
     }
   }
@@ -57,10 +73,39 @@ class LocationHistoryRepository extends ChangeNotifier {
     if (_history.length > _historyLimit) {
       _history.removeRange(0, _history.length - _historyLimit);
     }
-    _save();
+    _pruneOld();
+    _scheduleSave();
     notifyListeners();
 
-    _resolveAddress(entry);
+    _enqueueGeocode(entry);
+  }
+
+  /// Удаляем точки старше срока хранения.
+  /// Вызывается при загрузке и после каждой новой точки —
+  /// список всегда остаётся в пределах 7 дней
+  void _pruneOld() {
+    final cutoff = DateTime.now().subtract(_retention);
+    _history.removeWhere((item) => item.timestamp.isBefore(cutoff));
+  }
+
+  /// Сохраняем не на каждую точку, а с дебаунсом:
+  /// последняя точка за 5 секунд до убитого приложения
+  /// потеряется — для трекера это приемлемая цена
+  void _scheduleSave() {
+    _saveDebounce?.cancel();
+    _saveDebounce = Timer(const Duration(seconds: 5), _saveNow);
+  }
+
+  Future<void> _saveNow() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      _key,
+      jsonEncode([for (final item in _history) item.toJson()]),
+    );
+  }
+
+  void _enqueueGeocode(HistoryPoint entry) {
+    _geocodeQueue = _geocodeQueue.then((_) => _resolveAddress(entry));
   }
 
   Future<void> _resolveAddress(HistoryPoint entry) async {
@@ -139,11 +184,9 @@ class LocationHistoryRepository extends ChangeNotifier {
     return stays;
   }
 
-  Future<void> _save() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(
-      _key,
-      jsonEncode([for (final item in _history) item.toJson()]),
-    );
+  @override
+  void dispose() {
+    _saveDebounce?.cancel();
+    super.dispose();
   }
 }
