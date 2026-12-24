@@ -111,14 +111,19 @@ class _MemberSheetContentState extends State<MemberSheetContent> {
   /// Стоянка через полночь показывается на обеих вкладках:
   /// на «Вчера» — вечерний кусок, на «Сегодня» — утренний.
   /// Границы, попавшие в полночь, подписываются как 00:00 / 23:59.
-  /// Свежие — сверху
+  /// Свежие — сверху.
+  /// Текущий незрелый спан (меньше 5 минут) тоже попадает в список
+  /// сразу — иначе после переезда список минуту-другую выглядит
+  /// так, будто не заметил смену адреса
   List<_DayPlace> get _dayPlaces {
     final day = _selectedDate;
     final dayStart = DateTime(day.year, day.month, day.day);
     final dayEnd = dayStart.add(const Duration(days: 1));
 
+    final spans = _groupedHistory(historyPoints);
     final result = <_DayPlace>[];
-    for (final span in _groupedHistory(historyPoints)) {
+
+    for (final span in spans) {
       final overlaps = span.end.timestamp.isAfter(dayStart) &&
           span.start.timestamp.isBefore(dayEnd);
       if (!overlaps) {
@@ -144,8 +149,33 @@ class _MemberSheetContentState extends State<MemberSheetContent> {
         endsAfterDay: span.end.timestamp.isAfter(dayEnd),
       ));
     }
+
+    // Текущее место — самый свежий спан, если он сегодня и ещё
+    // не созрел: показываем сразу, без ожидания 5 минут.
+    // Конец интервала — «прямо сейчас», участник всё ещё там.
+    // Если спан уже созрел, он выше попал в список как обычное
+    // место — дубля не будет
+    if (spans.isNotEmpty) {
+      final last = spans.last;
+      final overlaps = last.end.timestamp.isAfter(dayStart) &&
+          last.start.timestamp.isBefore(dayEnd);
+      final matured = last.duration >= _minStayDuration;
+      if (overlaps && !matured) {
+        result.add(_DayPlace(
+          span: last,
+          start: last.start.timestamp.isBefore(dayStart)
+              ? dayStart
+              : last.start.timestamp,
+          end: DateTime.now(),
+          startsBeforeDay: last.start.timestamp.isBefore(dayStart),
+          endsAfterDay: false,
+        ));
+      }
+    }
+
     return result.reversed.toList();
   }
+
 
   // --- Свёрнутая панель: компактная шапка участника -------------------------
 
@@ -463,97 +493,105 @@ class _MemberSheetContentState extends State<MemberSheetContent> {
         color: AppColors.mint.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(12),
       ),
-      child: Row(
-        // CrossAxisAlignment.start у Row выравнивает детей ПО ВЕРТИКАЛИ
-        // к верхнему краю — у Row «cross axis» это вертикаль.
-        // Строка crossAxisAlignment в Column ниже отвечает за другое:
-        // прижимает тексты к левому краю внутри колонки
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Откуда: адрес и когда ушёл
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Где был',
-                  style: const TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.darkGray,
+      // IntrinsicHeight задаёт строке конечную высоту по самому
+      // высокому ребёнку — иначе Align сжался бы до иконки
+      // и остался прижатым к верху
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Откуда: адрес и когда ушёл
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Где был',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.darkGray,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  _displayAddress(from),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.primaryText,
+                  const SizedBox(height: 2),
+                  Text(
+                    _displayAddress(from),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.primaryText,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  'ушёл в ${_formatTime(from.end.timestamp)}',
-                  style: const TextStyle(
-                    fontSize: 11,
-                    color: AppColors.darkGray,
+                  const SizedBox(height: 2),
+                  Text(
+                    'ушёл в ${_formatTime(from.end.timestamp)}',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: AppColors.darkGray,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
 
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 8),
-            child: Icon(
-              Icons.arrow_forward_rounded,
-              size: 18,
-              color: AppColors.mint,
+            // Стрелка — по вертикальной середине строки:
+            // Align теперь растянут на высоту Row и центрует иконку
+            Align(
+              alignment: Alignment.center,
+              widthFactor: 1,
+              child: const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 8),
+                child: Icon(
+                  Icons.arrow_forward_rounded,
+                  size: 18,
+                  color: AppColors.mint,
+                ),
+              ),
             ),
-          ),
 
-          // Куда: адрес и когда пришёл
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Где сейчас',
-                  style: const TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.darkGray,
+            // Куда: адрес и когда пришёл
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Где сейчас',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.darkGray,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  _displayAddress(to),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.primaryText,
+                  const SizedBox(height: 2),
+                  Text(
+                    _displayAddress(to),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.primaryText,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  'с ${_formatTime(to.start.timestamp)}',
-                  style: const TextStyle(
-                    fontSize: 11,
-                    color: AppColors.darkGray,
+                  const SizedBox(height: 2),
+                  Text(
+                    'с ${_formatTime(to.start.timestamp)}',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: AppColors.darkGray,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
+
 
   /// Участник на одном месте: адрес и время, с которого он там
   Widget _buildCurrentPlaceCard(_HistorySpan current) {
