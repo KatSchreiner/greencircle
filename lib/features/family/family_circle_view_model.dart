@@ -298,6 +298,7 @@ class FamilyCircleViewModel extends ChangeNotifier {
 
   @override
   void dispose() {
+    repository.historyRepository.removeListener(notifyListeners);
     _movementTimer?.cancel();
     _stayTimer?.cancel();
     _positionSubscription?.cancel();

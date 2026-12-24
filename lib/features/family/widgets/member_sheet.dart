@@ -1191,25 +1191,6 @@ class _MemberHistoryMapScreenState extends State<_MemberHistoryMapScreen> {
           ),
           MarkerLayer(
             markers: [
-              // Текущая позиция — первой в списке, чтобы была ПОД метками
-              if (widget.currentPoint != null)
-                Marker(
-                  point: widget.currentPoint!,
-                  width: 28,
-                  height: 28,
-                  alignment: Alignment.center,
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: AppColors.mint,
-                      shape: BoxShape.circle,
-                      border: Border.all(color: Colors.white, width: 3),
-                      boxShadow: const [
-                        BoxShadow(color: Colors.black26, blurRadius: 6),
-                      ],
-                    ),
-                  ),
-                ),
-
               // Места долгого пребывания из кластеров истории
               if (showClusterMarkers)
                 for (final cluster in clusters)
@@ -1249,8 +1230,69 @@ class _MemberHistoryMapScreenState extends State<_MemberHistoryMapScreen> {
                       ),
                     ),
                   ),
+
+              // Текущая позиция — ПОСЛЕДНЕЙ в списке, чтобы быть
+              // НАД метками стоянок. С подписью «Вы здесь»:
+              // без неё неточка с точкой легко путается с метками мест
+              if (widget.currentPoint != null)
+                Marker(
+                  point: widget.currentPoint!,
+                  width: 90,
+                  height: 50,
+                  alignment: Alignment.center,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 22,
+                        height: 22,
+                        decoration: BoxDecoration(
+                          color: AppColors.mint,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.white, width: 3),
+                          boxShadow: const [
+                            BoxShadow(
+                              color: Colors.black26,
+                              blurRadius: 6,
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.background,
+                          border: Border.all(
+                            color: AppColors.lightGray,
+                            width: 1,
+                          ),
+                          borderRadius: BorderRadius.circular(8),
+                          boxShadow: const [
+                            BoxShadow(
+                              color: Colors.black26,
+                              blurRadius: 4,
+                            ),
+                          ],
+                        ),
+                        child: const Text(
+                          'Вы здесь',
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.primaryText,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
             ],
           ),
+
         ],
       ),
     );
