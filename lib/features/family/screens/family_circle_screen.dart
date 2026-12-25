@@ -539,8 +539,9 @@ class _FamilyCircleScreenState extends State<FamilyCircleScreen>
                                     await Navigator.push(
                                       context,
                                       MaterialPageRoute(
-                                        builder: (_) =>
-                                        const NotificationsScreen(),
+                                        builder: (_) => NotificationsScreen(
+                                          repository: _vm.notifications,
+                                        ),
                                       ),
                                     );
                                     _vm.markNotificationsRead();

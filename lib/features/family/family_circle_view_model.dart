@@ -8,6 +8,8 @@ import 'package:latlong2/latlong.dart';
 import 'package:greencircle/features/family/models/member.dart';
 import 'package:greencircle/features/location/models/safe_zone.dart';
 import 'package:greencircle/features/family/repositories/family_repository.dart';
+import 'package:greencircle/features/settings/repositories/notification_repository.dart';
+import 'package:greencircle/features/settings/models/notification_event.dart';
 
 /// Состояние и логика экрана «Мой круг».
 /// Ничего не знает про Flutter-виджеты: сообщения и перелёты камеры
@@ -16,6 +18,10 @@ class FamilyCircleViewModel extends ChangeNotifier {
   FamilyCircleViewModel({required this.repository});
 
   final FamilyRepository repository;
+
+  /// Хранилище событий ленты: вход/выход из зоны, позже SOS и звук.
+  /// Переживает перезапуск через SharedPreferences
+  final NotificationRepository notifications = NotificationRepository();
 
   /// Сообщение пользователю (снекбар на экране)
   void Function(String message)? onMessage;
@@ -35,7 +41,9 @@ class FamilyCircleViewModel extends ChangeNotifier {
 
   int? openMemberIndex;
 
-  int unreadNotifications = 3;
+  /// Непрочитанные события — из репозитория, не константа.
+  /// Бейдж в шапке «Мой круг» читает его напрямую
+  int get unreadNotifications => notifications.unreadCount;
 
   bool isPlacingZone = false;
 
@@ -70,6 +78,7 @@ class FamilyCircleViewModel extends ChangeNotifier {
 
   Future<void> init() async {
     await repository.load();
+    await notifications.load();
     _checkZones(myLocation);
     notifyListeners();
     await _initLocation();
@@ -198,9 +207,16 @@ class FamilyCircleViewModel extends ChangeNotifier {
       if (_zonesAnnounced) {
         if (wasInside && !isInside) {
           onMessage?.call('Ты покинул зону «${zone.name}»');
-          onMessage?.call('Уведомление родителям: покинул зону «${zone.name}»');
+          notifications.add(
+            NotificationEventType.zoneExit,
+            'Ты покинул зону «${zone.name}»',
+          );
         } else if (!wasInside && isInside) {
           onMessage?.call('Ты в зоне «${zone.name}»');
+          notifications.add(
+            NotificationEventType.zoneEnter,
+            'Ты в зоне «${zone.name}»',
+          );
         }
       }
     }
@@ -236,7 +252,7 @@ class FamilyCircleViewModel extends ChangeNotifier {
   }
 
   void markNotificationsRead() {
-    unreadNotifications = 0;
+    notifications.markAllRead();
     notifyListeners();
   }
 
